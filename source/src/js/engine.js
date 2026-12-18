@@ -22,7 +22,7 @@
     if (correct) {
       f.ok++;
       // Une réponse lente ne fait pas monter aussi vite
-      const up = ms && ms > 9000 ? 0 : 1;
+      const up = ms && ms > 9000 && f.box > 0 ? 0 : 1;
       f.box = Math.min(5, f.box + up);
     } else {
       f.ko++;
@@ -53,15 +53,21 @@
     const recent = [];
     const retry = []; // {a,b,due}
     let n = 0;
+    // Mode « tables entières » : chaque multiplication une fois, sans remise
+    const queue = opts.count === "table" ? (opts.order === "ordre" ? pool.slice() : shuffle(pool)) : null;
     return {
+      pending() { return retry.length > 0; },
       // Re-programme un fait raté pour plus tard dans la partie
       again(a, b) { retry.push({ a, b, due: n + 2 + rnd(2) }); },
-      next() {
+      next(force) {
         n++;
-        const r = retry.findIndex((x) => x.due <= n);
+        const r = retry.findIndex((x) => force || x.due <= n);
         if (r >= 0) { const x = retry.splice(r, 1)[0]; push(x.a, x.b); return { a: x.a, b: x.b, retry: true }; }
         let a, b;
-        if (opts.order === "ordre") {
+        if (queue) {
+          [a, b] = queue.length ? queue.shift() : pool[rnd(pool.length)];
+          if (opts.order !== "ordre" && Math.random() < 0.5) [a, b] = [b, a];
+        } else if (opts.order === "ordre") {
           const q = pool[idx % pool.length]; idx++;
           [a, b] = q;
         } else {
@@ -116,18 +122,32 @@
   }
 
   // Construit n propositions dont la bonne réponse, mélangées
-  function choices(a, b, n) {
+  function choices(a, b, n, exclude) {
     const ans = a * b;
-    const t = traps(a, b);
+    const t = traps(a, b).filter((x) => x.v !== exclude);
     // On garde les plus tentantes, avec un peu de hasard dans l'ordre de priorité
     const strong = t.filter((x) => x.why !== "voisin" && x.why !== "dizaine");
     const weak = t.filter((x) => x.why === "voisin" || x.why === "dizaine");
     let sel = shuffle(strong).slice(0, n - 1);
     if (sel.length < n - 1) sel = sel.concat(shuffle(weak).slice(0, n - 1 - sel.length));
     let extra = ans + 3;
-    while (sel.length < n - 1) { if (!sel.some((s) => s.v === extra) && extra !== ans) sel.push({ v: extra }); extra++; }
+    while (sel.length < n - 1) { if (!sel.some((s) => s.v === extra) && extra !== ans && extra !== exclude) sel.push({ v: extra }); extra++; }
     return shuffle([ans].concat(sel.map((s) => s.v)));
   }
 
-  window.Engine = { factKey, record, mastery, makePicker, choices, traps, getFact, shuffle, pick, rnd };
+  // Sélection des tables : depuis « Toutes », toucher un nombre choisit CETTE table.
+  function toggleTable(list, v) {
+    const ALL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    if (v === "all") return list.length === 11 ? [] : ALL.slice();
+    const t = Number(v);
+    if (list.length === 11) return [t];
+    return list.includes(t) ? list.filter((x) => x !== t) : list.concat(t).sort((a, b) => a - b);
+  }
+  function tablesSummary(list) {
+    if (list.length === 11) return "Toutes les tables, de 0 à 10";
+    if (!list.length) return "Aucune table choisie";
+    return "Questions sur " + (list.length > 1 ? "les tables " : "la table ") + list.map((t) => "de " + t).join(", ").replace(/, ([^,]*)$/, " et $1");
+  }
+
+  window.Engine = { toggleTable, tablesSummary, factKey, record, mastery, makePicker, choices, traps, getFact, shuffle, pick, rnd };
 })();

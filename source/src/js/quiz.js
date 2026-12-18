@@ -10,7 +10,7 @@
     const t0 = performance.now();
     let timerId = null;
     const nChoices = opts.n || 4;
-    const list = opts.mode === "choix" ? Engine.choices(opts.a, opts.b, nChoices) : null;
+    const list = opts.mode === "choix" ? Engine.choices(opts.a, opts.b, nChoices, opts.exclude) : null;
 
     root.innerHTML = `
       ${opts.timer ? `<div class="timer"><i style="width:100%"></i></div>` : ""}
@@ -39,7 +39,7 @@
       if (done) return;
       Sound.sfx("tap");
       if (d === "del") typed = typed.slice(0, -1);
-      else if (d === "ok") { if (typed !== "") submit(Number(typed)); return; }
+      else if (d === "ok") { if (typed !== "") submit(Number(typed)); else { ansEl.classList.remove("shake"); void ansEl.offsetWidth; ansEl.classList.add("shake"); } return; }
       else if (typed.length < 3) typed = (typed === "0" ? "" : typed) + d;
       ansEl.innerHTML = typed || "&nbsp;";
     }

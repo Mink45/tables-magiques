@@ -40,6 +40,7 @@
         <div class="seg" data-k="timer"><button data-v="0">Sans</button><button data-v="20">20 s</button><button data-v="12">12 s</button></div>
         <label class="lbl">Tables</label>
         <div class="seg tables" data-k="tables">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) => `<button data-v="${t}">${t}</button>`).join("")}<button data-v="all" style="width:auto;padding:8px 12px">Toutes</button></div>
+        <div class="muted tsum" style="margin-top:6px"></div>
       </div>
       <button class="btn pink big block" data-act="go">Partir à l'aventure !</button>
     </div>`, {
@@ -57,15 +58,14 @@
           b.classList.toggle("on", on);
         });
       });
+      el.querySelector(".tsum").textContent = Engine.tablesSummary(st.tables);
     }
     el.addEventListener("click", (e) => {
       const b = e.target.closest(".seg button"); if (!b) return;
       Sound.sfx("tap");
       const k = b.parentNode.dataset.k, v = b.dataset.v;
-      if (k === "tables") {
-        if (v === "all") st.tables = st.tables.length === 11 ? [] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-        else { const t = Number(v); st.tables = st.tables.includes(t) ? st.tables.filter((x) => x !== t) : st.tables.concat(t).sort((a, c) => a - c); }
-      } else st[k] = k === "answer" ? v : Number(v);
+      if (k === "tables") st.tables = Engine.toggleTable(st.tables, v);
+      else st[k] = k === "answer" ? v : Number(v);
       refresh();
     });
     refresh();
@@ -109,7 +109,7 @@
     root.innerHTML = `<canvas id="world"></canvas>
       <div class="hud">
         <button class="btn icon white" data-h="quit">${Gfx.img("ic_home", 28)}</button>
-        <div class="quest"><div class="lbl"></div><div class="bar"><i style="width:0%"></i></div></div>
+        <div class="quest"><div class="lbl"><span class="qt"></span><span class="qn"></span></div><div class="bar"><i style="width:0%"></i></div></div>
         <div class="companions"></div>
         <span class="chip it">${Gfx.img(run.quest.item.sprite === "gem" ? "ic_gem" : run.quest.item.sprite === "heart" ? "ic_heart" : "ic_star", 24)}<span class="nit">0</span></span>
         <button class="btn icon white" data-h="sound">${Gfx.img(Sound.musicOn ? "ic_music" : "ic_mute", 28)}</button>
@@ -146,7 +146,8 @@
   function updateHud() {
     if (!root) return;
     const q = run.quest;
-    root.querySelector(".quest .lbl").textContent = `${q.title} · ${Math.min(run.asked, run.N)}/${run.N}`;
+    root.querySelector(".qt").textContent = q.title;
+    root.querySelector(".qn").textContent = ` · ${Math.min(run.asked, run.N)}/${run.N}`;
     root.querySelector(".quest .bar i").style.width = (run.asked / run.N) * 100 + "%";
     root.querySelector(".nit").textContent = run.items;
     root.querySelector(".companions").innerHTML = run.companions.map((c) => `<img class="px" src="${Gfx.url("npc_" + c.npc, 2)}" title="${esc(c.name)}">`).join("");
@@ -194,13 +195,13 @@
     // Arrivée
     setTimeout(async () => {
       if (run.zoneIdx === 0) {
-        await say(null, pick(STORY.start));
+        await say(null, fill(pick(STORY.start), vars()));
         const g = Z.npcs.find((n) => n.kind === "giver");
         await talkGiver(g);
       } else if (final) {
-        await say(null, pick(STORY.biomes.chateau.arrive));
+        await say(null, fill(pick(STORY.biomes.chateau.arrive), vars()));
       } else {
-        await say(null, pick(STORY.biomes[biome].arrive));
+        await say(null, fill(pick(STORY.biomes[biome].arrive), vars()));
       }
     }, 900);
   }
@@ -321,9 +322,10 @@
     }
     // Coffre caché
     if (!final) {
-      const reach = reachable(start, ground, obj, npcs, true);
+      const reach = reachable(start, ground, obj, npcs.filter((n) => n.kind === "event"), false);
       const cands = [];
-      reach.forEach((k) => { const x = k % W, y = Math.floor(k / W); if (!path.has(k) && !obj[y][x] && !isBarrierRow(y) && y < H - 2) cands.push([x, y]); });
+      reach.forEach((k) => { const x = k % W, y = Math.floor(k / W);
+        if (!path.has(k) && !obj[y][x] && !isBarrierRow(y) && y < H - 2 && !npcs.some((n) => n.x === x && n.y === y)) cands.push([x, y]); });
       if (cands.length) { const [x, y] = pick(cands); obj[y][x] = "chest_closed"; }
     }
     // Le château a son tapis bien droit
@@ -386,6 +388,7 @@
     Z.hero.path = findPath(tx, ty);
     if (!isMove) { Z.fx.push({ kind: "tap", x: tx, y: ty, t: 0 }); }
     Z.hero.target = npc || null;
+    if (npc && !Z.hero.moving && !Z.hero.path.length) checkAdjacent();
   }
   function onKey(e) {
     if (dlgOpen || !Z) return;
@@ -429,10 +432,19 @@
       c.fy = c.fy === undefined ? tgt[1] : c.fy + (tgt[1] - c.fy) * Math.min(1, dt / 120);
     });
     // Caméra
-    const offY = dlgOpen ? viewH * 0.27 : 0;
-    const tx = h.fx + 0.5 - viewW / 2, ty = h.fy + 0.5 - viewH / 2 + offY;
+    const tx = h.fx + 0.5 - viewW / 2;
     Z.cam.x += (clampCam(tx, W, viewW) - Z.cam.x) * Math.min(1, dt / 140);
-    const tyc = viewH >= Z.H ? (Z.H - viewH) / 2 : Math.max(-0.5, Math.min(Z.H + 0.5 - viewH + offY, ty));
+    let tyc;
+    const panel = dlgOpen && root.querySelector(".dialog .panel");
+    if (panel) { // héros et personnage centrés dans la bande libre entre le HUD et le dialogue
+      const cr = canvas.getBoundingClientRect(), k = dpr / (scale * T);
+      const top = (root.querySelector(".hud").getBoundingClientRect().bottom - cr.top) * k;
+      const bot = (panel.getBoundingClientRect().top - cr.top) * k;
+      tyc = bot - top >= 3 ? h.fy - (top + bot) / 2 : h.fy + 1.2 - bot;
+    } else {
+      const ty = h.fy + 0.5 - viewH / 2;
+      tyc = viewH >= Z.H ? (Z.H - viewH) / 2 : Math.max(-0.5, Math.min(Z.H + 0.5 - viewH, ty));
+    }
     Z.cam.y += (tyc - Z.cam.y) * Math.min(1, dt / 140);
     Z.fx = Z.fx.filter((f) => (f.t += dt) < (f.life || 600));
   }
@@ -457,7 +469,7 @@
     }
     const portal = Z.portals.find((p) => p.x === h.x && p.y === h.y);
     if (portal) { h.path = []; goPortal(portal); return; }
-    if (!Z.forkSaid && Z.portals.length === 2 && h.y <= 5) { Z.forkSaid = true; UI.toast(pick(STORY.fork), 3000); }
+    if (!Z.forkSaid && Z.portals.length === 2 && h.y <= 5) { Z.forkSaid = true; UI.toast(fill(pick(STORY.fork), Object.assign(vars(), { hero: run.p.name })), 3000); }
     checkAdjacent();
   }
   function checkAdjacent() {
@@ -531,14 +543,14 @@
     if (q.retry) text = fill(pick(STORY.retry), vars({ name: enc.name })) + " " + text;
     let res = await ask(sp, text, q);
     let correct = res.correct;
-    Engine.record(run.p, q.a, q.b, res.correct, res.ms);
+    Engine.record(run.p, q.a, q.b, res.correct, res.ms - 6000); // on laisse le temps de lire l'histoire
     if (!correct) {
       // Seconde chance : compagnon ou charme
       const helper = Z.retryLeft > 0 ? run.companions[run.companions.length - Z.retryLeft] : null;
       if (helper || run.charms > 0) {
         if (helper) { Z.retryLeft--; await say({ sprite: "npc_" + helper.npc, name: helper.name }, helper.perk); }
         else { run.charms--; await say(null, "Ton charme scintille : tu peux réessayer !"); }
-        res = await ask(sp, text, q, true);
+        res = await ask(sp, text, q, true, res.value);
         correct = res.correct;
       }
     }
@@ -548,7 +560,7 @@
       sparkle(n.x, n.y, 12);
       Sound.sfx("coin");
       updateHud();
-      await say(sp, fill(pick(enc.good), vars({ a: q.a, b: q.b, r: q.a * q.b, name: enc.name })) + `  (+1 ${run.quest.item.one})`);
+      await say(sp, fill(pick(enc.good), vars({ a: q.a, b: q.b, r: q.a * q.b, name: enc.name })) + ` (+1 ${run.quest.item.one})`);
       if (enc.companion && run.companions.length < 3 && !run.companions.some((c) => c.npc === enc.npc)) {
         const i = await choose(sp, fill(enc.companion.offer, vars()), ["Oui, viens avec moi !", "Non merci, une autre fois"]);
         if (i === 0) {
@@ -590,9 +602,27 @@
 
   // Le personnage se pousse pour libérer le passage
   function stepAside(n) {
-    const opts = [[1, 0], [-1, 0]].map(([dx]) => [n.x + dx, n.y]).filter(([x, y]) => x >= 0 && x < W);
-    const free = opts.filter(([x, y]) => !Z.obj[y][x] || SOFT.has(Z.obj[y][x]));
-    const [x, y] = free.length ? pick(free) : pick(opts);
+    const h = Z.hero;
+    const opts = [[n.x + 1, n.y], [n.x - 1, n.y], [n.x, n.y - 1], [n.x, n.y + 1]].filter(([x, y]) =>
+      x >= 0 && x < W && y > 0 && y < Z.H - 1 && !(x === h.x && y === h.y) &&
+      !Z.npcs.some((m) => m !== n && m.x === x && m.y === y) && Z.obj[y][x] !== "chest_closed" && Z.obj[y][x] !== "portal");
+    // Le personnage ne doit jamais bloquer le chemin vers les autres, les portails ou le coffre
+    const keepsWayOpen = ([x, y]) => {
+      const ox = n.x, oy = n.y, oo = Z.obj[y][x], og = Z.ground[y][x];
+      n.x = x; n.y = y; Z.obj[y][x] = null; if (og.startsWith("water")) Z.ground[y][x] = "bridge";
+      const r = reachable({ x: h.x, y: h.y }, Z.ground, Z.obj, Z.npcs, false);
+      const ok = Z.npcs.every((m) => !m.active || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r.has((m.y + dy) * W + m.x + dx))) &&
+        Z.portals.every((p) => r.has(p.y * W + p.x)) &&
+        Z.obj.every((row, yy) => row.every((o, xx) => o !== "chest_closed" || r.has(yy * W + xx)));
+      n.x = ox; n.y = oy; Z.obj[y][x] = oo; Z.ground[y][x] = og;
+      return ok;
+    };
+    const good = opts.filter(keepsWayOpen);
+    if (!good.length) { Z.npcs = Z.npcs.filter((m) => m !== n); sparkle(n.x, n.y, 8); Sound.sfx("whoosh"); return; }
+    const side = good.filter(([, y]) => y === n.y);
+    const pool = side.length ? side : good;
+    const free = pool.filter(([x, y]) => !Z.obj[y][x] || SOFT.has(Z.obj[y][x]));
+    const [x, y] = free.length ? pick(free) : pick(pool);
     if (Z.ground[y][x].startsWith("water")) Z.ground[y][x] = "bridge";
     Z.obj[y][x] = null;
     n.x = x; n.y = y;
@@ -638,14 +668,14 @@
       }), 250);
     });
   }
-  function ask(sp, text, q, second) {
+  function ask(sp, text, q, second, exclude) {
     return new Promise((res) => {
       Sound.sfx("dialog");
       const d = openDialog(head(sp, text) + `<div class="answer-zone qz"></div>`, "qa");
       const mode = run.cfg.answer === "mix" ? (Math.random() < 0.5 ? "choix" : "libre") : run.cfg.answer;
       const zone = d.querySelector(".qz");
       Quiz.mount(zone, {
-        a: q.a, b: q.b, mode, n: second ? 3 : 4, timer: run.cfg.timer, showFeedback: false,
+        a: q.a, b: q.b, mode, n: second ? 3 : 4, timer: run.cfg.timer, showFeedback: false, exclude,
         onDone: (r) => setTimeout(() => { closeDialog(); UI.onKey(onKey); res(r); }, r.correct ? 700 : 1100),
       });
     });

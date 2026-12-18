@@ -19,6 +19,7 @@
   // ---------- Profils ----------
   S.profiles = function () {
     Sound.playMusic("menu");
+    Store.data.current = null; Store.save();
     const ps = Store.profiles();
     UI.screen(`<div class="wrap">
       <div class="title">Tables Magiques</div>
@@ -62,7 +63,7 @@
       ${profile ? `<button class="btn small white" data-act="del">Supprimer ce joueur</button>` : ""}
     </div>`, {
       cancel: () => S.profiles(),
-      back: () => S.home(),
+      back: () => S.settings(),
       toggleSound: UI.toggleSound,
       save: () => {
         name = el.querySelector("input.name").value.trim();
@@ -119,7 +120,7 @@
         <button class="btn mint tile" data-act="help">${Gfx.img("ic_book", 52)}<span>Revoir les tables<br><small>Pour apprendre</small></span></button>
         <button class="btn blue tile" data-act="mastery">${Gfx.img("ic_map", 52)}<span>Ma carte<br><small>${mastered} / ${total} maîtrisées</small></span></button>
         <button class="btn tile" data-act="shop">${Gfx.img("ic_shop", 52)}<span>Boutique<br><small>Accessoires</small></span></button>
-        <button class="btn white tile" data-act="album">${Gfx.img("ic_heart", 52)}<span>Mes amis<br><small>${Object.keys(p.friends).length} rencontrés</small></span></button>
+        <button class="btn white tile" data-act="album">${Gfx.img("ic_heart", 52)}<span>Mes amis<br><small>${Object.keys(p.friends).length} rencontré${Object.keys(p.friends).length > 1 ? "s" : ""}</small></span></button>
         <button class="btn white tile" data-act="settings">${Gfx.img("ic_crown", 52)}<span>Mon héros<br><small>et sauvegarde</small></span></button>
       </div>
       ${!Store.hasLS ? `<div class="panel muted">Attention : la sauvegarde n'est pas disponible ici, la progression sera perdue en fermant la page.</div>` : ""}
@@ -142,7 +143,7 @@
     entrainement: { label: "Entraînement", desc: "Au hasard, 4 propositions pièges", order: "hasard", answer: "4", timer: 0, count: 20 },
     defi: { label: "Défi", desc: "Réponse libre, 10 secondes", order: "hasard", answer: "libre", timer: 10, count: 20 },
     champion: { label: "Champion", desc: "Réponse libre, 6 secondes !", order: "hasard", answer: "libre", timer: 6, count: 30 },
-    erreurs: { label: "Mes points faibles", desc: "Les calculs à retravailler", order: "erreurs", answer: "libre", timer: 0, count: 15 },
+    erreurs: { label: "Mes points faibles", desc: "Les calculs à retravailler", order: "erreurs", answer: "libre", timer: 0, count: 10 },
   };
   S.classicSetup = function () {
     const p = Store.current();
@@ -157,6 +158,7 @@
       <div class="panel">
         <label class="lbl" style="margin-top:0">Tables</label>
         <div class="seg tables" data-k="tables">${ALL.map((t) => `<button data-v="${t}">${t}</button>`).join("")}<button data-v="all" style="width:auto;padding:8px 12px">Toutes</button></div>
+        <div class="muted tsum" style="margin-top:6px"></div>
         <label class="lbl">Réponse</label>
         <div class="seg" data-k="answer"><button data-v="libre">Je l'écris</button><button data-v="3">3 choix</button><button data-v="4">4 choix</button><button data-v="6">6 choix</button></div>
         <label class="lbl">Chrono</label>
@@ -173,7 +175,7 @@
     </div>`, {
       back: () => S.home(),
       toggleSound: UI.toggleSound,
-      review: () => S.help({ tables: st.tables, then: () => start() }),
+      review: () => { p.lastSettings = st; Store.save(); S.help({ tables: st.tables, then: () => start() }); },
       go: () => start(),
     });
     function start() {
@@ -191,6 +193,7 @@
           b.classList.toggle("on", on);
         });
       });
+      el.querySelector(".tsum").textContent = Engine.tablesSummary(st.tables);
       el.querySelector(".preset-desc").textContent = PRESETS[st.preset] ? PRESETS[st.preset].desc : "Réglages personnalisés";
     }
     el.addEventListener("click", (e) => {
@@ -198,10 +201,7 @@
       Sound.sfx("tap");
       const k = b.parentNode.dataset.k, v = b.dataset.v;
       if (k === "preset") { const pr = PRESETS[v]; Object.assign(st, { order: pr.order, answer: pr.answer, timer: pr.timer, count: pr.count, preset: v }); }
-      else if (k === "tables") {
-        if (v === "all") st.tables = st.tables.length === 11 ? [] : ALL.slice();
-        else { const t = Number(v); st.tables = st.tables.includes(t) ? st.tables.filter((x) => x !== t) : st.tables.concat(t).sort((x, y) => x - y); }
-      } else { st[k] = k === "timer" ? Number(v) : k === "count" && v !== "table" ? Number(v) : v; st.preset = null; }
+      else if (k === "tables") st.tables = Engine.toggleTable(st.tables, v); else { st[k] = k === "timer" ? Number(v) : k === "count" && v !== "table" ? Number(v) : v; st.preset = null; }
       refresh();
     });
     refresh();
@@ -212,8 +212,9 @@
     const p = Store.current();
     Sound.playMusic("jardins");
     const total = st.count === "table" ? st.tables.length * 11 : st.count;
-    const picker = Engine.makePicker(p, { tables: st.tables, order: st.order });
-    let i = 0, good = 0, streak = 0, bestStreak = 0;
+    const tableMode = st.count === "table";
+    const picker = Engine.makePicker(p, { tables: st.tables, order: st.order, count: st.count });
+    let i = 0, primary = 0, answeredN = 0, good = 0, streak = 0, bestStreak = 0;
     const errors = [];
     let ctrl = null, timeout = null;
     const el = UI.screen(`<div class="quiz">
@@ -227,14 +228,17 @@
     const qEl = el.querySelector(".question");
     next();
     function next() {
-      if (i >= total) return finish(false);
-      const q = picker.next();
+      const done = tableMode ? primary >= total && !picker.pending() : i >= total;
+      if (done) return finish(false);
+      const q = picker.next(tableMode && primary >= total);
       i++;
+      if (!q.retry) primary++;
       qEl.className = "panel question";
-      el.querySelector(".progress i").style.width = ((i - 1) / total) * 100 + "%";
+      el.querySelector(".progress i").style.width = (((tableMode ? primary : i) - 1) / total) * 100 + "%";
       ctrl = Quiz.mount(qEl, {
         a: q.a, b: q.b, mode: st.answer === "libre" ? "libre" : "choix", n: Number(st.answer) || 4, timer: st.timer,
         onDone: (r) => {
+          answeredN++;
           Engine.record(p, q.a, q.b, r.correct, r.ms);
           p.answered++;
           if (r.correct) { good++; p.correct++; streak++; bestStreak = Math.max(bestStreak, streak); el.querySelector(".sc").textContent = good; qEl.classList.add("ok"); }
@@ -246,9 +250,10 @@
       });
     }
     function finish(quit) {
-      const earned = good + (bestStreak >= 10 ? 5 : 0) + (good === total && !quit ? 5 : 0);
+      if (quit && answeredN === 0) return S.home();
+      const earned = good + (bestStreak >= 10 ? 5 : 0) + (good === answeredN && answeredN >= total && !quit ? 5 : 0);
       p.stars += earned; p.games++; Store.save();
-      S.result({ good, total: quit ? i - (ctrl ? 0 : 0) : total, errors, earned, replay: () => S.classicPlay(st), quit });
+      S.result({ good, total: answeredN, errors, earned, replay: () => S.classicPlay(st), quit });
     }
   };
 
@@ -337,14 +342,14 @@
         <div class="legend" style="margin-top:10px"><span class="m-1" style="background:#ece6f2">Pas encore vu</span><span style="background:#ffb3c0">À travailler</span><span style="background:#ffe9a0">En progrès</span><span style="background:#a8ec8c">Presque</span><span style="background:#6fd86a;color:#fff">Maîtrisé</span></div>
       </div>
       <div class="panel row center" style="gap:14px">
-        <span class="badge">${Gfx.img("ic_check", 32)}${p.correct} bonnes réponses</span>
+        <span class="badge">${Gfx.img("ic_check", 32)}${p.correct} bonne${p.correct > 1 ? "s" : ""} réponse${p.correct > 1 ? "s" : ""}</span>
         <span class="badge">${Gfx.img("ic_trophy", 32)}${pct}% de réussite</span>
-        <span class="badge">${Gfx.img("ic_book", 32)}${p.stories} aventures</span>
+        <span class="badge">${Gfx.img("ic_book", 32)}${p.stories} aventure${p.stories > 1 ? "s" : ""}</span>
       </div>
       <button class="btn lav big block" data-act="weak">Travailler mes points faibles</button>
     </div>`, {
       back: () => S.home(), toggleSound: UI.toggleSound,
-      weak: () => S.classicPlay({ tables: ALL.slice(), order: "erreurs", answer: "libre", timer: 0, count: 15 }),
+      weak: () => S.classicPlay({ tables: ALL.slice(), order: "erreurs", answer: "libre", timer: 0, count: 10 }),
     });
   };
 
