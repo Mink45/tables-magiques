@@ -13,6 +13,9 @@ html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
 VERSION = sys.argv[1] if len(sys.argv) > 1 else '1'
 pwa = ('<link rel="manifest" href="manifest.webmanifest">\n'
        '<link rel="apple-touch-icon" href="icon-180.png">\n'
+       '<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">\n'
+       '<link rel="apple-touch-icon" sizes="167x167" href="icon-167.png">\n'
+       '<link rel="apple-touch-icon" sizes="152x152" href="icon-152.png">\n'
        '<link rel="icon" type="image/png" href="icon-192.png">\n'
        '<script>window.TM_PWA=1;window.TM_VERSION="%s";</script>' % VERSION)
 open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(html.replace('<!--PWA-->', pwa))
@@ -27,7 +30,7 @@ for y, r in enumerate(rows):
     for x, c in enumerate(r):
         if pal.get(c): img.putpixel((x, y), tuple(int(pal[c][i:i+2], 16) for i in (1, 3, 5)) + (255,))
 bg = img.getpixel((1, 1))
-for size, k in ((192, 6), (512, 16), (180, 5)):
+for size, k in ((192, 6), (512, 16), (180, 5), (167, 5), (152, 4)):
     big = img.resize((32 * k, 32 * k), Image.NEAREST)
     out = Image.new('RGBA', (size, size), bg)
     out.paste(big, ((size - 32 * k) // 2, (size - 32 * k) // 2), big)
@@ -37,7 +40,7 @@ manifest = {"name": "Tables Magiques", "short_name": "Tables", "start_url": "./i
             "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
 json.dump(manifest, open(os.path.join(DIST, 'manifest.webmanifest'), 'w'), indent=1)
 sw = """const CACHE = 'tables-magiques-%s';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-152.png', './icon-167.png', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
