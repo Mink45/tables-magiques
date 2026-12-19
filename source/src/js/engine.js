@@ -49,12 +49,16 @@
   // opts: { tables, order: 'ordre'|'hasard'|'erreurs', count }
   function makePicker(profile, opts) {
     const pool = factsFor(opts.tables);
+    const tables = opts.tables.slice();
+    let bag = [], lastT = null, round = 0;
     let idx = 0;
     const recent = [];
     const retry = []; // {a,b,due}
     let n = 0;
     // Mode « tables entières » : chaque multiplication une fois, sans remise
-    const queue = opts.count === "table" ? (opts.order === "ordre" ? pool.slice() : shuffle(pool)) : null;
+    const uniq = []; const seenK = new Set();
+    pool.forEach(([x, y]) => { const k = factKey(x, y); if (!seenK.has(k)) { seenK.add(k); uniq.push([x, y]); } });
+    const queue = opts.count === "table" ? (opts.order === "ordre" ? uniq : shuffle(uniq)) : null;
     return {
       pending() { return retry.length > 0; },
       // Re-programme un fait raté pour plus tard dans la partie
@@ -71,21 +75,39 @@
           const q = pool[idx % pool.length]; idx++;
           [a, b] = q;
         } else {
-          let total = 0;
-          const weights = pool.map(([x, y]) => {
+          // 1) la table : tirée dans un « sac » mélangé, jamais deux fois de suite la même
+          const fw = (x, y) => {
             const f = getFact(profile, x, y);
             let w = BOX_WEIGHT[f.box];
             if (opts.order === "erreurs") w = w * w; // accentue les faits fragiles
             if (!f.seen) w *= opts.order === "erreurs" ? 0.5 : 1.2;
-            // Les ×0 et ×1 sont faciles : on les pose un peu moins souvent
-            if (x <= 1 || y <= 1) w *= 0.45;
-            if (recent.some((r) => factKey(r[0], r[1]) === factKey(x, y))) w *= 0.02;
-            total += w; return w;
+            return w;
+          };
+          let t;
+          if (opts.order === "erreurs" && tables.length > 1) {
+            const tw = tables.map((x) => (x === lastT ? 0 : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].reduce((s2, y) => s2 + fw(x, y), 0)));
+            t = tables[wpick(tw)];
+          } else {
+            if (!bag.length) {
+              round++;
+              const hard = tables.filter((x) => x > 1 && x < 10);
+              bag = shuffle(hard.length >= 3 && round % 2 === 0 ? hard : tables);
+              if (bag.length > 1 && bag[0] === lastT) bag.push(bag.shift());
+            }
+            t = bag.shift();
+          }
+          lastT = t;
+          // 2) l'autre facteur, selon la maîtrise, en évitant les facteurs déjà vus juste avant
+          const ks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+          const recentF = new Set(); recent.forEach(([x, y]) => { recentF.add(x); recentF.add(y); });
+          const kw = ks.map((k) => {
+            let w = fw(t, k);
+            if (k <= 1 || k === 10) w *= tables.length > 2 ? 0.3 : 0.5; // ×0, ×1, ×10 : faciles, moins souvent
+            if (recentF.has(k)) w *= 0.25;
+            if (recent.some((r) => factKey(r[0], r[1]) === factKey(t, k))) w *= 0.02;
+            return w;
           });
-          let t = Math.random() * total;
-          let i = 0;
-          for (; i < pool.length - 1; i++) { t -= weights[i]; if (t <= 0) break; }
-          [a, b] = pool[i];
+          a = t; b = ks[wpick(kw)];
           // L'ordre des facteurs varie (7×8 ou 8×7)
           if (Math.random() < 0.5) [a, b] = [b, a];
         }
@@ -93,7 +115,14 @@
         return { a, b };
       },
     };
-    function push(a, b) { recent.push([a, b]); if (recent.length > 4) recent.shift(); }
+    function wpick(ws) {
+      const tot = ws.reduce((x, y) => x + y, 0);
+      if (!(tot > 0)) return rnd(ws.length);
+      let r = Math.random() * tot;
+      for (let i = 0; i < ws.length; i++) { r -= ws[i]; if (r <= 0) return i; }
+      return ws.length - 1;
+    }
+    function push(a, b) { recent.push([a, b]); if (recent.length > 3) recent.shift(); }
   }
 
   // Réponses pièges plausibles, classées de la plus à la moins tentante

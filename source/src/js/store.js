@@ -32,6 +32,10 @@
     ["facts", "friends", "storyBest", "endings"].forEach((k) => { if (!q[k] || typeof q[k] !== "object" || Array.isArray(q[k])) q[k] = {}; });
     ["stars", "points", "stories", "games", "answered", "correct"].forEach((k) => { q[k] = Math.max(0, Number(q[k]) || 0); });
     if (!q.created) q.created = Date.now();
+    if (!q.seen || typeof q.seen !== "object" || Array.isArray(q.seen)) q.seen = {};
+    if (q.lastStory && (typeof q.lastStory !== "object" || !Array.isArray(q.lastStory.tables))) q.lastStory = null;
+    if (q.lastSettings && (typeof q.lastSettings !== "object" || !Array.isArray(q.lastSettings.tables))) q.lastSettings = null;
+    if (!Array.isArray(q.questHist)) q.questHist = [];
     return q;
   }
   function normAll(d) {

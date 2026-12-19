@@ -8,28 +8,70 @@
 
   // Définition graphique des biomes
   const BIOMES = {
-    prairie: { ground: ["grass", "grass", "grass2"], path: "path_dirt", deco: ["tree", "bush", "blossom_tree", "rock"], soft: ["flowers"], barrier: ["bush", "fence", "bush"], music: "prairie" },
-    foret: { ground: ["grass_dark"], path: "path_dirt", deco: ["tree", "pine", "pine", "mushroom"], soft: ["mushroom", "flowers"], barrier: ["tree", "pine"], music: "foret" },
-    lac: { ground: ["grass2", "grass"], path: "sand", deco: ["reeds", "tree", "bush"], soft: ["flowers"], barrier: "water", ponds: true, music: "lac" },
-    montagne: { ground: ["snow"], path: "path_ice", deco: ["rock", "crystal", "pine"], soft: ["crystal"], barrier: ["rock", "crystal", "rock"], music: "montagne" },
-    bonbons: { ground: ["candy"], path: "path_stone", deco: ["lollipop", "candy_cane", "cupcake"], soft: ["cupcake"], barrier: ["candy_cane", "lollipop"], music: "bonbons" },
-    jardins: { ground: ["lawn"], path: "path_stone", deco: ["roses", "blossom_tree", "fountain", "bush"], soft: ["roses", "flowers"], barrier: ["hedge"], music: "jardins" },
-    chateau: { ground: ["marble"], path: "carpet", deco: ["fountain", "roses"], soft: [], sparse: true, barrier: ["pillar"], music: "chateau" },
+    prairie: { ground: ["grass", "grass", "grass2"], path: "path_dirt", deco: ["tree", "bush", "blossom_tree", "rock"], soft: ["flowers"], barrier: ["bush", "fence", "bush"], music: "prairie", critter: "butterfly" },
+    foret: { ground: ["grass_dark"], path: "path_dirt", deco: ["tree", "pine", "pine", "mushroom"], soft: ["mushroom", "flowers"], barrier: ["tree", "pine"], music: "foret", critter: "firefly" },
+    lac: { ground: ["grass2", "grass"], path: "sand", deco: ["reeds", "tree", "bush"], soft: ["flowers"], barrier: "water", ponds: true, music: "lac", critter: "bubble" },
+    montagne: { ground: ["snow"], path: "path_ice", deco: ["rock", "crystal", "pine"], soft: ["crystal"], barrier: ["rock", "crystal", "rock"], music: "montagne", critter: "snow" },
+    bonbons: { ground: ["candy"], path: "path_stone", deco: ["lollipop", "candy_cane", "cupcake"], soft: ["cupcake"], barrier: ["candy_cane", "lollipop"], music: "bonbons", critter: "butterfly" },
+    jardins: { ground: ["lawn"], path: "path_stone", deco: ["roses", "blossom_tree", "fountain", "bush"], soft: ["roses", "flowers"], barrier: ["hedge"], music: "jardins", critter: "butterfly" },
+    plage: { ground: ["sand", "sand", "wet_sand"], path: "path_stone", deco: ["palm", "umbrella", "sandcastle", "coral", "boat"], soft: ["shell", "starfish"], barrier: "water", ponds: true, music: "plage", critter: "bubble" },
+    nuages: { ground: ["cloud"], path: "path_rainbow", path2: "path_gold", deco: ["cloud_puff", "rainbow_arch", "star_lamp", "moon_rock", "harp"], soft: [], barrier: ["cloud_puff", "moon_rock", "cloud_puff"], music: "nuages", critter: "firefly" },
+    village: { ground: ["village_grass"], path: "cobble_warm", deco: ["cottage", "lantern", "well", "market_stall", "flowerpot", "haystack", "windmill", "drum", "tree"], soft: ["flowers"], barrier: ["fence_white", "fence_white", "cottage"], music: "village", critter: "note" },
+    chateau: { ground: ["marble"], path: "carpet", deco: ["fountain", "roses"], soft: [], sparse: true, barrier: ["pillar"], music: "chateau", critter: "note" },
   };
-  const SOFT = new Set(["flowers", "roses", "lilypad", "sparkle1", "chest_closed", "chest_open", "portal", "sign_soft"]);
-  const BIOME_ORDER = ["prairie", "foret", "lac", "montagne", "bonbons", "jardins"];
+  const SOFT = new Set(["flowers", "roses", "lilypad", "sparkle1", "chest_closed", "chest_open", "portal", "shell", "starfish"]);
+  const BIOME_ORDER = ["prairie", "foret", "lac", "montagne", "bonbons", "jardins", "plage", "nuages", "village"];
+  const PREVIEW_NPC = { prairie: "lapin", foret: "renard", lac: "cygne", montagne: "lutin", bonbons: "boulanger", jardins: "princesse", plage: "sirene", nuages: "pegase", village: "musicien" };
+
+  // Choisit un élément en préférant ceux que l'enfant a le moins vus
+  function leastSeen(list, cat) {
+    if (!list.length) return null;
+    const seen = (run && run.p.seen && run.p.seen[cat]) || {};
+    const w = list.map((x) => 1 / Math.pow(1 + (seen[x.id] || 0), 2));
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
+  function markSeen(cat, id) {
+    const p = run.p; p.seen = p.seen || {}; p.seen[cat] = p.seen[cat] || {};
+    p.seen[cat][id] = (p.seen[cat][id] || 0) + 1;
+  }
+
+  // Petite vignette d'un royaume pour l'écran de choix
+  const previewCache = {};
+  function biomePreview(id) {
+    if (previewCache[id]) return previewCache[id];
+    const B = BIOMES[id], c = document.createElement("canvas"), S = 3;
+    c.width = 5 * T * S; c.height = 3 * T * S;
+    const x = c.getContext("2d"); x.imageSmoothingEnabled = false;
+    const put = (n, i, j) => { const im = Gfx.get(n); if (im) x.drawImage(im, i * T * S, j * T * S, T * S, T * S); };
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) put(j === 1 ? B.path : B.ground[(i + j) % B.ground.length], i, j);
+    if (B.barrier === "water") for (let i = 0; i < 5; i++) put("water1", i, 0);
+    else [0, 2, 4].forEach((i, k) => put(B.deco[k % B.deco.length], i, 0));
+    put(B.deco[(B.deco.length - 1) % B.deco.length], 4, 2);
+    if (B.soft.length) put(B.soft[0], 1, 2);
+    put("npc_" + PREVIEW_NPC[id], 2, 1);
+    return (previewCache[id] = c.toDataURL());
+  }
 
   let run = null; // état de la partie en cours
 
   // ================= Écran de préparation =================
   function setup() {
     const p = Store.current();
-    const st = Object.assign({ count: 15, answer: "mix", timer: 0, tables: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }, p.lastStory || {});
+    const st = Object.assign({ count: 15, answer: "mix", timer: 0, tables: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], start: "surprise" }, p.lastStory || {});
+    if (st.start !== "surprise" && !BIOMES[st.start]) st.start = "surprise";
     const el = UI.screen(`<div class="wrap">
       ${UI.topbar({ back: "back", title: "Mode Histoire" })}
       <div class="panel row" style="gap:14px;flex-wrap:nowrap">
         <img class="px" src="${Gfx.heroUrl(p.look, 6)}" style="width:80px;height:80px">
         <div><b style="font-size:19px">Une nouvelle aventure t'attend !</b><div class="muted">Chaque partie est différente : des rencontres, des choix, des amis à trouver et plusieurs fins.</div></div>
+      </div>
+      <div class="panel">
+        <label class="lbl" style="margin-top:0">Où commence l'aventure ?</label>
+        <div class="worlds">${BIOME_ORDER.map((b) => `<button class="world" data-w="${b}"><img class="px" src="${biomePreview(b)}" alt=""><span>${esc(STORY.biomes[b].sign)}</span></button>`).join("")}
+          <button class="world" data-w="surprise"><span class="surprise">?</span><span>Surprise !</span></button></div>
+        <div class="muted wlore" style="margin-top:8px;font-size:15px"></div>
       </div>
       <div class="panel">
         <label class="lbl" style="margin-top:0">Longueur de l'aventure</label>
@@ -59,8 +101,12 @@
         });
       });
       el.querySelector(".tsum").textContent = Engine.tablesSummary(st.tables);
+      el.querySelectorAll(".world").forEach((w) => w.classList.toggle("on", w.dataset.w === st.start));
+      el.querySelector(".wlore").textContent = st.start === "surprise" ? "Le jeu choisit un royaume au hasard. Surprise !" : STORY.biomes[st.start].lore;
     }
     el.addEventListener("click", (e) => {
+      const w = e.target.closest(".world");
+      if (w) { Sound.sfx("tap"); st.start = w.dataset.w; refresh(); return; }
       const b = e.target.closest(".seg button"); if (!b) return;
       Sound.sfx("tap");
       const k = b.parentNode.dataset.k, v = b.dataset.v;
@@ -74,9 +120,10 @@
   // ================= Démarrage d'une partie =================
   function start(cfg) {
     const p = Store.current();
-    const lastQ = p.lastQuest;
-    const quests = STORY.quests.filter((q) => q.id !== lastQ);
+    p.questHist = Array.isArray(p.questHist) ? p.questHist : [];
+    const quests = STORY.quests.filter((q) => !p.questHist.includes(q.id));
     const quest = pick(quests.length ? quests : STORY.quests);
+    p.questHist = p.questHist.concat(quest.id).slice(-4);
     p.lastQuest = quest.id;
     const N = cfg.count;
     const nZones = N <= 10 ? 3 : N <= 15 ? 4 : N <= 20 ? 5 : 6; // dont le château
@@ -88,9 +135,11 @@
       picker: Engine.makePicker(p, { tables: cfg.tables, order: "hasard" }),
       asked: 0, good: 0, items: 0, starsEarned: 0, errors: [],
       companions: [], charms: 0, usedEnc: new Set(), usedEvt: new Set(),
-      choices: [], ending: null,
+      choices: [], ending: null, chapter: 0,
+      filouScenes: shuffle(STORY.farfadet.scenes.map((sc, i) => i)), filouMet: 0, filouKind: 0,
+      usedWander: new Set(), bonusGood: 0,
     };
-    const first = pick(["prairie", "jardins", "prairie", "foret"]);
+    const first = BIOMES[cfg.start] && cfg.start !== "chateau" ? cfg.start : pick(BIOME_ORDER);
     buildScreen();
     enterZone(first);
   }
@@ -202,12 +251,23 @@
         await say(null, fill(pick(STORY.biomes.chateau.arrive), vars()));
       } else {
         await say(null, fill(pick(STORY.biomes[biome].arrive), vars()));
+        const ch = run.quest.chapters || [];
+        if (ch.length) {
+          // les derniers chapitres sont gardés pour la fin de l'aventure
+          const slots = Math.max(1, run.plan.length - 2); // zones normales après la première
+          const k = run.zoneIdx - 1;
+          const idx = Math.min(ch.length - 1, slots === 1 ? 2 : Math.round((k * (ch.length - 1)) / (slots - 1)));
+          const line = ch[Math.max(run.chapter, idx)];
+          run.chapter = Math.max(run.chapter, idx) + 1;
+          await say({ sprite: Gfx.get("npc_" + run.quest.giver) ? "npc_" + run.quest.giver : "ic_book", name: "Chapitre " + (run.zoneIdx + 1) }, fill(line, vars()));
+        }
       }
     }, 900);
   }
 
   function generate(biome, q, exits, final) {
-    const B = BIOMES[biome];
+    const B0 = BIOMES[biome];
+    const B = B0.path2 && Math.random() < 0.5 ? Object.assign({}, B0, { path: B0.path2 }) : B0;
     const H = 5 * Math.max(q, 1) + 7 + (final ? 1 : 0);
     const ground = [], obj = [];
     for (let y = 0; y < H; y++) { ground.push([]); obj.push([]); for (let x = 0; x < W; x++) { ground[y].push(pick(B.ground)); obj[y].push(null); } }
@@ -287,8 +347,8 @@
       if (!pool.length) pool = STORY.encounters.filter((e) => e.biomes.includes(biome) || e.biomes.includes("*"));
       // Les compagnons potentiels arrivent plutôt en début d'aventure
       const comp = pool.filter((e) => e.companion && !run.companions.some((c) => c.npc === e.npc));
-      const enc = comp.length && Math.random() < 0.45 && run.companions.length < 3 ? pick(comp) : pick(pool);
-      used.add(enc.id);
+      const enc = comp.length && Math.random() < 0.4 && run.companions.length < 3 ? leastSeen(comp, "enc") : leastSeen(pool, "enc");
+      used.add(enc.id); markSeen("enc", enc.id);
       npcs.push({ kind: "enc", x: b.x, y: b.y, sprite: "npc_" + enc.npc, enc, active: true, phase: Math.random() * 6 });
     });
     if (run.zoneIdx === 0) {
@@ -302,7 +362,7 @@
     // Événement (choix sans calcul) dans une zone sur deux environ
     const evts = STORY.events.filter((e) => !run.usedEvt.has(e.id) && (e.biomes.includes(biome) || e.biomes.includes("*")));
     if (!final && evts.length && (Math.random() < 0.7 || run.zoneIdx === 0)) {
-      const ev = pick(evts);
+      const ev = leastSeen(evts, "evt");
       // emplacement à côté du chemin, dans une rangée libre
       const spots = [];
       for (let y = 3; y < H - 3; y++) {
@@ -315,21 +375,39 @@
       }
       if (spots.length) {
         const [x, y] = pick(spots);
-        run.usedEvt.add(ev.id);
+        run.usedEvt.add(ev.id); markSeen("evt", ev.id);
         obj[y][x] = null;
         npcs.push({ kind: "event", x, y, sprite: "npc_" + ev.npc, ev, active: true, phase: Math.random() * 6 });
       }
     }
+    // Filou le farfadet : une apparition par zone
+    if (!final && run.filouScenes.length) {
+      const spots = [];
+      for (let y = 3; y < H - 3; y++) {
+        if (isBarrierRow(y) || isBarrierRow(y - 1) || isBarrierRow(y + 1)) continue;
+        for (let x = 0; x < W; x++) {
+          if (path.has(key(x, y)) || ground[y][x].startsWith("water") || obj[y][x] === "sign") continue;
+          if (npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) < 3)) continue;
+          if (path.has(key(x - 1, y)) || path.has(key(x + 1, y))) spots.push([x, y]);
+        }
+      }
+      if (spots.length) {
+        const [x, y] = pick(spots);
+        obj[y][x] = null;
+        npcs.push({ kind: "filou", x, y, sprite: "npc_" + STORY.farfadet.npc, scene: run.filouScenes.shift(), active: true, phase: Math.random() * 6 });
+      }
+    }
     // Coffre caché
     if (!final) {
-      const reach = reachable(start, ground, obj, npcs.filter((n) => n.kind === "event"), false);
+      const reach = reachable(start, ground, obj, npcs.filter((n) => n.kind === "event" || n.kind === "filou"), false);
       const cands = [];
       reach.forEach((k) => { const x = k % W, y = Math.floor(k / W);
         if (!path.has(k) && !obj[y][x] && !isBarrierRow(y) && y < H - 2 && !npcs.some((n) => n.x === x && n.y === y)) cands.push([x, y]); });
       if (cands.length) { const [x, y] = pick(cands); obj[y][x] = "chest_closed"; }
     }
     // Le château a son tapis bien droit
-    return { biome, W, H, ground, obj, npcs, portals, hero: { x: start.x, y: start.y, fx: start.x, fy: start.y, dir: "up", frame: 0, moving: null, path: [] }, trail: [], cam: { x: 0, y: 0 }, fx: [], forkSaid: false, isBarrierRow };
+    return { biome, W, H, ground, obj, npcs, portals, hero: { x: start.x, y: start.y, fx: start.x, fy: start.y, dir: "up", frame: 0, moving: null, path: [] }, trail: [], cam: { x: 0, y: 0 }, fx: [], forkSaid: false, isBarrierRow,
+      steps: 0, wanderAt: final ? [] : [6 + rnd(8)].concat(Math.random() < 0.6 ? [22 + rnd(12)] : []), ambientAt: 14 + rnd(10), critters: [] };
   }
 
   // ================= Déplacement =================
@@ -446,7 +524,21 @@
       tyc = viewH >= Z.H ? (Z.H - viewH) / 2 : Math.max(-0.5, Math.min(Z.H + 0.5 - viewH, ty));
     }
     Z.cam.y += (tyc - Z.cam.y) * Math.min(1, dt / 140);
-    Z.fx = Z.fx.filter((f) => (f.t += dt) < (f.life || 600));
+    Z.fx = Z.fx.filter((f) => (f.t += dt) < (f.life === undefined ? 600 : f.life));
+    // Petites bêtes d'ambiance : elles flottent dans la vue
+    const cr = BIOMES[Z.biome].critter;
+    if (cr) {
+      const up = cr === "bubble" || cr === "note" || cr === "firefly";
+      while (Z.critters.length < 5) Z.critters.push({ x: Z.cam.x + Math.random() * viewW, y: Z.cam.y + Math.random() * viewH, vx: (Math.random() - 0.5) * 0.6, vy: cr === "snow" ? 0.5 + Math.random() * 0.4 : up ? -0.2 - Math.random() * 0.3 : (Math.random() - 0.5) * 0.5, ph: Math.random() * 6 });
+      Z.critters.forEach((c) => {
+        c.x += c.vx * dt / 1000; c.y += c.vy * dt / 1000;
+        if (cr === "butterfly" && Math.random() < 0.01) { c.vx = (Math.random() - 0.5) * 0.8; c.vy = (Math.random() - 0.5) * 0.6; }
+        if (c.x < Z.cam.x - 1 || c.x > Z.cam.x + viewW + 1 || c.y < Z.cam.y - 1 || c.y > Z.cam.y + viewH + 1) {
+          c.x = Z.cam.x + Math.random() * viewW;
+          c.y = cr === "snow" ? Z.cam.y - 0.5 : up ? Z.cam.y + viewH + 0.5 : Z.cam.y + Math.random() * viewH;
+        }
+      });
+    }
   }
   function clampCam(v, size, view) { return view >= size ? (size - view) / 2 : Math.max(0, Math.min(size - view, v)); }
   function snapCamera() {
@@ -469,6 +561,16 @@
     }
     const portal = Z.portals.find((p) => p.x === h.x && p.y === h.y);
     if (portal) { h.path = []; goPortal(portal); return; }
+    Z.steps++;
+    if (Z.wanderAt.length && Z.steps >= Z.wanderAt[0] && !dlgOpen) {
+      const near = Z.npcs.some((n) => n.active && Math.abs(n.x - h.x) + Math.abs(n.y - h.y) <= 2);
+      if (!near) { Z.wanderAt.shift(); doWander(); return; }
+    }
+    if (Z.steps >= Z.ambientAt) {
+      Z.ambientAt = Z.steps + 22 + rnd(14);
+      const amb = STORY.biomes[Z.biome].ambient;
+      if (amb && amb.length) UI.toast(fill(pick(amb), Object.assign(vars(), { hero: run.p.name })), 3200);
+    }
     if (!Z.forkSaid && Z.portals.length === 2 && h.y <= 5) { Z.forkSaid = true; UI.toast(fill(pick(STORY.fork), Object.assign(vars(), { hero: run.p.name })), 3000); }
     checkAdjacent();
   }
@@ -507,6 +609,70 @@
     if (n.kind === "event") return doEvent(n);
     if (n.kind === "enc") return doEncounter(n);
     if (n.kind === "finale") return doFinale(n);
+    if (n.kind === "filou") return doFilou(n);
+  }
+
+  async function doFilou(n) {
+    n.active = false;
+    const F = STORY.farfadet, sc = F.scenes[n.scene];
+    const sp = speaker(n, F.name);
+    Sound.sfx("giggle");
+    const i = await choose(sp, fill(sc.text, vars()), sc.options.map((o) => o.label));
+    const o = sc.options[i];
+    run.filouMet++;
+    if (o.kind) run.filouKind++;
+    await say(sp, fill(o.reply, vars()) + effectNote(o.effect));
+    applyEffect(o.effect, n.x, n.y);
+    // Filou disparaît d'un coup de chapeau
+    sparkle(n.x, n.y, 10); Sound.sfx("magic");
+    Z.npcs = Z.npcs.filter((m) => m !== n);
+  }
+  function effectNote(e) {
+    if (!e || e.type === "none") return "";
+    if (e.type === "stars") return ` (+${e.n} étoile${e.n > 1 ? "s" : ""})`;
+    if (e.type === "retry") return " (Tu gagnes un charme de seconde chance.)";
+    return "";
+  }
+  function applyEffect(e, x, y) {
+    if (!e) return;
+    if (e.type === "stars") { run.starsEarned += e.n; Sound.sfx("coin"); sparkle(x, y, 8); }
+    if (e.type === "retry") { run.charms++; Sound.sfx("sparkle"); }
+  }
+
+  // Évènements qui surgissent en chemin
+  async function doWander() {
+    const list = STORY.wander.filter((w) => !run.usedWander.has(w.id) && (w.biomes.includes(Z.biome) || w.biomes.includes("*")));
+    const w = leastSeen(list, "wander");
+    if (!w) return;
+    run.usedWander.add(w.id); markSeen("wander", w.id);
+    Z.hero.path = [];
+    const h = Z.hero;
+    const sp = { sprite: Gfx.get(w.sprite) ? w.sprite : "star", name: "En chemin…" };
+    Z.fx.push({ kind: "show", sprite: sp.sprite, x: h.x + (h.x < W - 1 ? 1 : -1), y: h.y, t: 0, life: 99999 });
+    const showFx = Z.fx[Z.fx.length - 1];
+    Sound.sfx("magic");
+    if (w.kind === "gift") {
+      await say(sp, fill(w.text, vars()) + effectNote(w.effect));
+      applyEffect(w.effect, h.x, h.y);
+    } else if (w.kind === "choice") {
+      const i = await choose(sp, fill(w.text, vars()), w.options.map((o) => o.label));
+      const o = w.options[i];
+      await say(sp, fill(o.reply, vars()) + effectNote(o.effect));
+      applyEffect(o.effect, h.x, h.y);
+    } else if (w.kind === "bonus") {
+      const r = w.reward || 2;
+      const i = await choose(sp, fill(w.text, vars()) + ` Défi bonus : ${r} étoile${r > 1 ? "s" : ""} à gagner !`, ["Relever le défi !", "Plus tard"]);
+      if (i === 0) {
+        Sound.sfx("bonus");
+        let q = run.picker.next();
+        if (q.a < 2 || q.b < 2) q = { a: 2 + rnd(9), b: q.a < 2 && q.b < 2 ? 2 + rnd(9) : Math.max(q.a, q.b, 2) };
+        const res = await ask(sp, fill(w.bonus, vars({ a: q.a, b: q.b })), q);
+        Engine.record(run.p, q.a, q.b, res.correct, res.ms - 6000);
+        if (res.correct) { run.starsEarned += r; run.bonusGood++; Sound.sfx("coin"); sparkle(h.x, h.y, 12); await say(sp, `Bravo ! ${q.a} × ${q.b} = ${q.a * q.b}. Tu gagnes ${r} étoile${r > 1 ? "s" : ""} !`); }
+        else { run.picker.again(q.a, q.b); await say(sp, `Pas cette fois : ${q.a} × ${q.b} = ${q.a * q.b}. Ce n'était qu'un bonus, on continue !`); }
+      } else await say(sp, "D'accord, on continue la route !");
+    }
+    showFx.life = 0;
   }
 
   async function talkGiver(n) {
@@ -597,6 +763,14 @@
     Sound.playMusic("finale");
     for (const line of opt.ending) { sparkle(n.x + rnd(3) - 1, n.y + rnd(2), 10); await say(sp, fill(line, vars())); }
     run.ending = { idx: i, label: opt.label, lines: opt.ending };
+    if (run.filouMet) {
+      const F = STORY.farfadet;
+      const friend = run.filouKind * 2 >= run.filouMet;
+      const fsp = { sprite: "npc_" + F.npc, name: F.name };
+      Sound.sfx("giggle");
+      for (const line of friend ? F.endingFriend : F.endingTrick) await say(fsp, fill(line, vars()));
+      run.filouFriend = friend;
+    }
     finish();
   }
 
@@ -691,6 +865,7 @@
       p.endings = p.endings || {};
       p.endings[run.quest.id + ":" + run.ending.idx] = 1;
       run.companions.forEach((c) => (p.friends[c.id] = (p.friends[c.id] || 0) + 1));
+      if (run.filouFriend) p.friends.filou = (p.friends.filou || 0) + 1;
     }
     run.starsEarned = 0;
     Store.save();
@@ -726,6 +901,8 @@
       <div class="panel">
         <h3>${isNew ? "Nouvelle fin découverte !" : "Ta fin"} · ${esc(run.ending.label)}</h3>
         <p class="muted" style="font-size:15px">Fins de cette histoire découvertes : ${found} / ${total}. Rejoue pour découvrir les autres !</p>
+        ${run.filouMet ? `<p class="row" style="gap:8px;flex-wrap:nowrap"><img class="px" src="${Gfx.url("npc_farfadet", 2)}" style="width:40px;height:40px">${run.filouFriend ? "Filou le farfadet est devenu ton ami !" : "Filou le farfadet t'a bien fait rire… et il reviendra !"}</p>` : ""}
+        ${run.bonusGood ? `<p class="muted" style="font-size:15px">Défis bonus réussis : ${run.bonusGood}</p>` : ""}
         ${run.companions.length ? `<div class="row">${run.companions.map((c) => `<span class="badge"><img class="px" src="${Gfx.url("npc_" + c.npc, 2)}">${esc(c.name)}</span>`).join("")}</div>` : ""}
       </div>
       ${uniq.length ? `<div class="panel"><h3>À retenir</h3><div class="row" style="margin-top:8px">${uniq.map((q) => `<span class="badge">${q.a} × ${q.b} = ${q.a * q.b}</span>`).join("")}</div></div>` : ""}
@@ -781,7 +958,7 @@
         let o = null;
         if (y >= 0 && y < Z.H && x >= 0 && x < W) o = Z.obj[y][x];
         else if (Z.biome === "chateau") { o = hash(x, y) % 4 === 0 ? "pillar" : null; }
-        else { const hv = hash(x, y); o = hv % 3 === 0 ? null : Array.isArray(B.barrier) ? B.barrier[hv % B.barrier.length] : (hv % 2 ? "reeds" : "bush"); }
+        else { const hv = hash(x, y); o = hv % 3 === 0 ? null : Array.isArray(B.barrier) ? B.barrier[hv % B.barrier.length] : B.deco[hv % B.deco.length]; }
         if (o) {
           if (o === "portal") { blit(Gfx.get(o), x, y, Math.sin(t / 250) > 0 ? -1 : 0); }
           else blit(Gfx.get(o), x, y);
@@ -801,6 +978,16 @@
       const ls = lines.length > 2 ? [lines.slice(0, 2).join(" "), lines.slice(2).join(" ")] : lines.length === 2 && label.length > 12 ? lines : [label];
       ls.forEach((l, i) => { const yy = y - (ls.length - 1 - i) * fs * 1.05; ctx.strokeText(l, x, yy); ctx.fillText(l, x, yy); });
     });
+    // Petites bêtes d'ambiance
+    const cr = BIOMES[Z.biome].critter;
+    if (cr) Z.critters.forEach((c) => {
+      const img = Gfx.get(cr + (Math.floor(t / 260 + c.ph) % 2 ? "1" : "2"));
+      if (!img) return;
+      const w = s * 0.75;
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(img, sx(c.x) - w / 2, sy(c.y + Math.sin(t / 500 + c.ph) * 0.15) - w / 2, w, w);
+      ctx.globalAlpha = 1;
+    });
     // Effets
     Z.fx.forEach((f) => {
       if (f.kind === "spark") {
@@ -810,6 +997,9 @@
         ctx.globalAlpha = Math.max(0, 1 - f.t / (f.life || 600));
         ctx.drawImage(img, sx(f.x + f.vx * k) - w / 2, sy(f.y + f.vy * k + 2 * k * k) - w / 2, w, w);
         ctx.globalAlpha = 1;
+      } else if (f.kind === "show") {
+        const img = Gfx.get(f.sprite);
+        if (img) { const bob = Math.sin(f.t / 220) * 2 * scale; ctx.drawImage(img, sx(f.x), sy(f.y) + bob - s * 0.2, s, s); }
       } else if (f.kind === "tap") {
         ctx.globalAlpha = 1 - f.t / 600;
         ctx.strokeStyle = "#fff"; ctx.lineWidth = scale;

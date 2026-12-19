@@ -133,6 +133,7 @@
   var MAJOR = [0, 2, 4, 5, 7, 9, 11];
   var DORIAN = [0, 2, 3, 5, 7, 9, 10];
   var AEOLIAN = [0, 2, 3, 5, 7, 8, 10];
+  var LYDIAN = [0, 2, 4, 6, 7, 9, 11];
   var PENTA_MAJ = [0, 1, 2, 4, 5];  // degrés de la gamme formant la pentatonique
   var PENTA_MIN = [0, 2, 3, 4, 6];
 
@@ -163,6 +164,19 @@
     chateau: { root: 62, mel: 74, scale: MAJOR, penta: PENTA_MAJ, bpm: 96, beats: 3,
       prog: [0, 4, 5, 2, 3, 0, 3, 4], style: 'stately', cutoff: 3000, wave: 'triangle', bell: 0.15,
       pad: 0.045, bass: 0.17, comp: 0.05, restProb: 0.06, restBar: 0.08, range: 9, ring: 1.1, seed: 97 },
+    // plage des sirènes : 6/8 chaloupé (2 groupes de 3 croches), la majeur, arpèges-vagues + ukulélé
+    plage: { root: 57, mel: 69, scale: MAJOR, penta: PENTA_MAJ, bpm: 112, beats: 3, strongSlots: [0, 3],
+      prog: [0, 4, 5, 3, 0, 3, 4, 0], style: 'sway', cutoff: 3600, wave: 'sine', bell: 0.06,
+      pad: 0.035, bass: 0.14, bass2: true, bass2Slot: 3, uke: 0.06, restProb: 0.1, restBar: 0.12,
+      range: 9, ring: 0.9, seed: 113 },
+    // royaume des nuages : lent, célesta aigu + nappe, mode lydien (fa lydien)
+    nuages: { root: 65, mel: 77, scale: LYDIAN, penta: PENTA_MAJ, bpm: 54, beats: 4,
+      prog: [0, 1, 0, 4, 5, 1, 0, 4], style: 'dream', cutoff: 4800, wave: 'sine', bell: 0.3,
+      pad: 0.06, bass: 0.12, sparkle: 0.2, restProb: 0.2, restBar: 0.25, range: 9, ring: 1.4, seed: 127 },
+    // village des musiciens : danse folk, sol majeur, timbre d'accordéon doux, basse sautillante
+    village: { root: 55, mel: 67, scale: MAJOR, penta: PENTA_MAJ, bpm: 112, beats: 4, swing: 0.54,
+      prog: [0, 3, 0, 4, 0, 5, 3, 4], style: 'folk', cutoff: 2300, wave: 'sawtooth', bell: 0.04, melGain: 0.5,
+      pad: 0.03, bass: 0.14, bass2: true, shaker: 0.5, restProb: 0.06, restBar: 0.06, range: 9, ring: 0.6, seed: 139 },
     finale: { root: 60, mel: 72, scale: MAJOR, penta: PENTA_MAJ, bpm: 92, beats: 4,
       prog: [0, 4, 5, 3, 0, 3, 4, 0], style: 'joyful', cutoff: 5000, wave: 'triangle', bell: 0.25,
       pad: 0.04, bass: 0.15, bass2: true, shaker: 0.7, restProb: 0.05, restBar: 0.04, range: 10, ring: 0.8, seed: 101 }
@@ -178,7 +192,10 @@
     bouncy: ['x.xx.x.x', 'xx.x.xx.', 'x.x.xxx.', 'x.xx.x..', 'x.x.x.x.'],
     joyful: ['x.xxx.x.', 'xxx.x.x.', 'x.x.xxx.', 'x..xx.x.', 'x.x.x.x.'],
     waltz: ['x...x.', 'x.x.x.', 'x.....', 'x.xxx.', '..x.x.', 'x..xx.'],
-    stately: ['x...x.', 'x.x.x.', 'x.....', 'x..xx.', 'x...xx']
+    stately: ['x...x.', 'x.x.x.', 'x.....', 'x..xx.', 'x...xx'],
+    sway: ['x..x..', 'x.xx..', 'x..xx.', 'x.xx.x', 'x....x', 'x..x.x'],
+    dream: ['x.......', 'x...x...', '..x.....', 'x.....x.', '....x...', 'x..x....'],
+    folk: ['x.xxx.x.', 'xx.x.x.x', 'x.xx.x.x', 'x.x.xxx.', 'x..xx.x.']
   };
   var CADENCES = {
     lullaby: ['x...x...', 'x.......', 'x.x.x...'],
@@ -189,7 +206,10 @@
     bouncy: ['x.x.x...', 'x...x...'],
     joyful: ['x.x.x...', 'x.......'],
     waltz: ['x.....', 'x...x.'],
-    stately: ['x.....', 'x...x.']
+    stately: ['x.....', 'x...x.'],
+    sway: ['x.....', 'x..x..'],
+    dream: ['x.......', '........'],
+    folk: ['x.x.x...', 'x.......', 'x...x...']
   };
 
   function degSemi(scale, i) {
@@ -441,7 +461,7 @@
 
   function accomp(p, t, s) {
     var m = p.m, rng = p.rng, beat = 60 / m.bpm, i, mi;
-    if (m.bass2 && s === 4) {
+    if (m.bass2 && s === (m.bass2Slot || 4)) {
       var fifth = p.bassMidi + 7;
       if (fifth > 52) fifth -= 12;
       bass(p, t, fifth, beat * 2, m.bass * 0.8);
@@ -451,6 +471,21 @@
       for (i = 1; i < 3; i++) {
         mi = m.mel - 12 + degSemi(m.scale, p.chord[i]);
         pluck(p, t, mi, m.comp * (s === 2 ? 1 : 0.85), 0.5);
+      }
+    }
+    if (m.style === 'sway') {
+      // arpège-vague continu (une note par croche) + petit strum d'ukulélé sur le 2e groupe
+      var wv = [0, 1, 2, 3, 2, 1];
+      var wi = wv[s % 6];
+      if (rng() >= 0.4) {
+        mi = m.mel - 12 + degSemi(m.scale, p.chord[wi % 3] + 7 * Math.floor(wi / 3));
+        pluck(p, t, mi, s % 3 === 0 ? 0.11 : 0.08, 1.0);
+      }
+      if (m.uke && s === 3) {
+        for (i = 0; i < 3; i++) {
+          mi = m.mel - 12 + degSemi(m.scale, p.chord[i]);
+          pluck(p, t + i * 0.018, mi, m.uke, 0.32);
+        }
       }
     }
     if (m.style === 'arp') {
@@ -477,11 +512,11 @@
     var n = 1;
     while (s + n < pat.length && pat.charAt(s + n) !== 'x') n++;
     var last = s + n >= pat.length;
-    var strong = s === 0 || (m.beats === 4 && s === 4);
+    var strong = m.strongSlots ? m.strongSlots.indexOf(s) >= 0 : (s === 0 || (m.beats === 4 && s === 4));
     var midi = pickNote(p, strong, plan.cad[b] && last);
     var dur = n * 60 / m.bpm / 2;
     var decay = clamp(dur * 1.7, 0.45, 2.6) * m.ring;
-    var vel = (strong ? 0.3 : 0.22) * (0.85 + rng() * 0.3);
+    var vel = (strong ? 0.3 : 0.22) * (0.85 + rng() * 0.3) * (m.melGain || 1);
     pluck(p, t, midi, vel, decay);
     // tierce inférieure, de temps en temps, sur un temps fort
     if (strong && rng() < 0.22) {
@@ -489,7 +524,7 @@
       if (low >= 0) pluck(p, t + 0.012, m.mel + degSemi(m.scale, low), vel * 0.45, decay * 0.8);
     }
     // petite étincelle aiguë pour la montagne
-    if (m.style === 'sparkle' && rng() < 0.12) {
+    if ((m.style === 'sparkle' || m.sparkle) && rng() < (m.sparkle || 0.12)) {
       pluck(p, t + dur * 0.5, m.mel + 12 + degSemi(m.scale, pick(rng, m.penta)), 0.07, 0.8);
     }
   }
@@ -661,6 +696,32 @@
       chime(e + 0.08, 88, 0.08, 0.9);
       chime(e + 0.16, 91, 0.08, 0.8);
       glitter(e + 0.2, 8, 0.06);
+    },
+    bonus: function (t) {
+      // "défi accepté !" : montée scintillante + accord final (~0.6 s)
+      var seq = [79, 83, 86, 91];
+      for (var i = 0; i < seq.length; i++) chime(t + i * 0.07, seq[i], 0.12, 0.3);
+      noise({ t: t, f: 1500, f2: 6000, v: 0.05, a: 0.1, d: 0.2, q: 2, fT: 0.25, ftype: 'bandpass' });
+      var e = t + 0.3;
+      chime(e, 91, 0.11, 0.3); chime(e + 0.02, 95, 0.08, 0.28); chime(e + 0.04, 98, 0.07, 0.26);
+      glitter(e + 0.05, 5, 0.05);
+    },
+    magic: function (t) {
+      // sort scintillant : souffle brillant + gouttes de notes descendantes (~0.8 s)
+      noise({ t: t, f: 2000, f2: 7000, f3: 3500, v: 0.05, a: 0.25, d: 0.45, q: 3, fT: 0.3 });
+      var seq = [96, 93, 91, 88, 84, 86, 91];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ t: t + 0.04 + i * 0.08, f: mtof(seq[i]), v: 0.07, a: 0.004, d: 0.28, type: 'sine', vib: 25 });
+        tone({ t: t + 0.04 + i * 0.08, f: mtof(seq[i] + 12.1), v: 0.025, a: 0.003, d: 0.15, type: 'triangle' });
+      }
+      glitter(t + 0.3, 6, 0.045);
+    },
+    giggle: function (t) {
+      // petit rire espiègle : trois notes qui sautillent (~0.5 s)
+      tone({ t: t, f: mtof(79), f2: mtof(84), v: 0.1, a: 0.01, d: 0.1, glide: 0.08, type: 'triangle', lp: 3000 });
+      tone({ t: t + 0.14, f: mtof(84), f2: mtof(88), v: 0.1, a: 0.01, d: 0.1, glide: 0.08, type: 'triangle', lp: 3000 });
+      tone({ t: t + 0.28, f: mtof(91), f2: mtof(83), v: 0.11, a: 0.01, d: 0.2, glide: 0.18, type: 'triangle', lp: 3000, vib: 40 });
+      tone({ t: t + 0.28, f: mtof(103), v: 0.025, a: 0.005, d: 0.12, type: 'sine' });
     },
     tick: function (t) {
       var hi = (lastSfx._tock = !lastSfx._tock);

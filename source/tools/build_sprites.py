@@ -1338,6 +1338,844 @@ def app_icon():
     return [''.join(r) for r in g]
 ART['app_icon'] = app_icon()
 
+# >>> EXT2 (generated section start)
+
+# ================================================================ EXTENSION 2: new biomes, critters, characters
+def shape(fn, n=16, auto=True):
+    g = blank()
+    for y in range(n):
+        for x in range(n):
+            c = fn(x, y)
+            if c: g[y][x] = c
+    if auto: outline(g)
+    return fin(g)
+
+# ---------------------------------------------------------------- new ground tiles
+PUFF = ['.www..', 'w....m', '.mmmm.']
+ART['cloud'] = tile('W', [(0, 1, PUFF), (8, 5, PUFF), (2, 10, PUFF), (11, 12, ['w', '.m']), (13, 1, ['g']), (6, 14, ['g']), (14, 9, ['m'])])
+BANDS = 'qqqyyylllcccmmmm'
+ART['path_rainbow'] = [''.join(BANDS[x] for x in range(16)) for y in range(16)]
+pr = [list(r) for r in ART['path_rainbow']]
+for x, y in ((4, 2), (9, 6), (13, 11), (1, 9), (6, 13), (11, 1)): pr[y][x] = 'w'
+for x, y in ((2, 5), (12, 14), (7, 10)): pr[y][x] = 'W'
+ART['path_rainbow'] = fin(pr)
+gold = blank('y')
+for x in range(16): gold[0][x] = 'Y'; gold[8][x] = 'Y'
+for y in range(16): gold[y][(4 if y < 8 else 12)] = 'Y'
+for x, y in ((9, 6), (1, 13), (14, 3), (7, 11)): gold[y][x] = 'Y'
+STAR4 = ['.w.', 'w.w', '.w.']
+stamp(gold, 7, 2, STAR4); stamp(gold, 14, 10, STAR4)
+for x, y in ((2, 5), (6, 14), (10, 12), (13, 6)): gold[y][x] = 'w'
+for x, y in ((8, 3), (15, 11)): gold[y][x] = 'y'
+ART['path_gold'] = fin(gold)
+ART['wet_sand'] = tile('E', [(2, 2, ['n']), (9, 1, ['nn']), (6, 6, ['e']), (12, 5, ['ee', '..e']), (3, 9, ['n']), (11, 10, ['N']),
+                             (8, 13, ['e']), (14, 14, ['n']), (1, 13, ['ee']), (5, 3, ['ee']), (14, 8, ['n'])])
+ART['village_grass'] = tile('v', [(1, 1, ['l.l', '.l.']), (9, 2, ['y']), (12, 4, ['l', 'l']), (5, 6, ['.o.', 'oyo', '.V.']), (14, 9, ['y']),
+                                  (2, 11, ['l', 'l']), (8, 12, ['l.l', '.l.']), (12, 13, ['.y.', 'yoy', '.V.']), (0, 6, ['l']), (6, 2, ['l']), (4, 15, ['y'])])
+cob = blank('n')
+def stone(g, x, y, w, h, c='E'):
+    for j in range(h):
+        for i in range(w):
+            if (i in (0, w - 1)) and (j in (0, h - 1)): continue
+            ch = c
+            if j == 0 or (i == 0 and j < h - 1): ch = 'e'
+            if j == h - 1 or i == w - 1: ch = 'O' if c == 'E' else 'E'
+            g[(y + j) % 16][(x + i) % 16] = ch
+for x, y, w, h, c in ((0, 0, 5, 4, 'E'), (5, 0, 6, 4, 'e'), (11, 0, 5, 4, 'E'), (13, 4, 6, 4, 'e'), (3, 4, 5, 4, 'E'), (8, 4, 5, 4, 'E'),
+                      (0, 8, 4, 4, 'E'), (4, 8, 6, 4, 'e'), (10, 8, 6, 4, 'E'), (2, 12, 5, 4, 'E'), (7, 12, 5, 4, 'E'), (12, 12, 6, 4, 'e')):
+    stone(cob, x, y, w, h, c)
+ART['cobble_warm'] = fin(cob)
+
+# ---------------------------------------------------------------- new objects
+A('palm', '''
+................
+...kkkk..kkkk...
+.kkllllkkllllkk.
+kllvvvvllvvvvllk
+klvVkkvvvvkkVvlk
+kvVk.kNnNnk.kVvk
+kVk.kvNyNNvk.kVk
+.k.kvVkNNkVvk.k.
+...kvVkenkkVvk..
+...kVk.kenk.kVk.
+....k..knNk..k..
+......knNk......
+......kenk......
+......knNk......
+.....knnNNk.....
+.....kkkkkk.....
+''')
+def _shell(x, y):
+    cx, cy = 7.5, 10.0
+    dx, dy = x - cx, y - cy
+    if y <= 13 and dx * dx / 30 + dy * dy / 14 <= 1:
+        c = 'q' if (x % 2 == 0) else 'p'
+        if dx + dy > 3: c = 'p' if c == 'q' else 'P'
+        if dx + dy < -5 and c == 'q': c = 'w'
+        return c
+    if 13 <= y <= 14 and 5 <= x <= 10: return 'P' if x > 7 else 'p'
+    return None
+ART['shell'] = shape(_shell)
+def _starfish(x, y):
+    cx, cy = 7.5, 10.0
+    dx, dy = x - cx, y - cy
+    r = math.hypot(dx, dy * 1.1); a = math.atan2(dy, dx) + math.pi / 2
+    lim = 2.0 + 4.2 * (abs(math.cos(5 * a / 2)) ** 3)
+    if r <= lim and r <= 6.2:
+        c = 'o'
+        if dx + dy > 2.0: c = 'O'
+        if r < 1.3: c = 'y'
+        if (x * 3 + y) % 5 == 0 and c == 'o' and r > 2.2: c = 'y'
+        return c
+    return None
+ART['starfish'] = shape(_starfish)
+A('sandcastle', '''
+..........kkk...
+..........krrk..
+..........krk...
+...kkkk.kkkk....
+...keEk.kenk....
+...keEEkeEnk....
+...keEEEEEnk....
+...keEEEEEnk....
+kkkkeEEEEEnkkkk.
+kenkeEEEEEnkenk.
+kenkeEEkeEnkenk.
+kenkeEkNkenkenk.
+kEnkeEkNkeEkEnk.
+keEEEEkNkeEEEEnk
+kEEEEEEEEEEEEnnk
+.kkkkkkkkkkkkkk.
+''')
+A('coral', '''
+................
+................
+...kk......kk...
+..kpPk....kpPk..
+..kpPk.kk.kpPk..
+..kppk.kpPkpPk..
+.kkpPkkkpPkpkk..
+kpPkpPkpPkpPk.k.
+kpPkppkppkpPkkpk
+.kppppkpPpppkpPk
+..kpppppppppppk.
+...kpPpppppPPk..
+....kpppppPPk...
+.....kpppPPk....
+....kggggggGk...
+....kkkkkkkkk...
+''')
+A('boat', '''
+................
+................
+................
+................
+............kk..
+...........knk..
+..........knk...
+.........knk....
+kk......knk...kk
+kekkkkkknkkkkkek
+kneeeeeeeeeeeenk
+.knnnnnnnnnnnnk.
+.kwwwwwwwwwwwgk.
+..kbbbbbbbbbBk..
+...kNNNNNNNNk...
+....kkkkkkkk....
+''')
+def _umbrella(x, y):
+    cx, cy = 7.5, 7.5
+    dx, dy = x - cx, y - cy
+    if y <= 7 and (dx / 7.4) ** 2 + ((y - 7.6) / 6.2) ** 2 <= 1 and y >= 1:
+        a = math.atan2(-(y - 9.5), dx)
+        seg = int((a / math.pi) * 6) % 2
+        c = 'r' if seg == 0 else 'w'
+        if dx > 2.5 or y >= 6: c = {'r': 'R', 'w': 'W'}[c] if dx > 2.5 else c
+        if y == 7 and x % 3 == 1: return None
+        return c
+    if 7 <= x <= 8 and 8 <= y <= 14: return 'W' if x == 7 else 'g'
+    if y == 15 and 5 <= x <= 10: return None
+    return None
+ART['umbrella'] = shape(_umbrella)
+A('cloud_puff', '''
+................
+................
+................
+................
+................
+......kkkk......
+.....kwwWWk.....
+..kkkwWWWWWkkk..
+.kwwWWWWWWWmwWk.
+kwWWWmWWWWmmWWmk
+kWWWmmWWWWWmWWmk
+kWWWWWWWWWWWWWmk
+kmWWWWWWWWWWWmmk
+.kmmWWWWWWWWmmk.
+..kkmmmgmmmmkk..
+....kkkkkkkk....
+''')
+def _rainbow(x, y):
+    cx, cy = 7.5, 14.5
+    r = math.hypot(x - cx, (y - cy) * 1.05)
+    if y <= 13 and 2.4 <= r <= 7.6:
+        return 'rolbuU'[min(5, int((7.6 - r) / 0.87))]
+    return None
+rb = [list(r) for r in shape(_rainbow, auto=False)]
+for (x, y, p) in ((0, 11, ['.ww.', 'wWWm', '.mm.']), (12, 11, ['.ww.', 'wWWm', '.mm.'])): stamp(rb, x, y, p, wrap=False)
+ART['rainbow_arch'] = fin(outline(rb))
+A('star_lamp', '''
+.......kk.......
+......kyyk......
+...kkkkwykkkk...
+...kyywyyyyYk...
+....kyyyyyYk....
+....kyyykyyk....
+...kyYk..kYYk...
+....kk.kk.kk....
+......kKKk......
+.......kKk......
+.......kKk......
+.......kKk......
+.......kKk......
+......kKKKk.....
+.....kKUUUKk....
+.....kkkkkkk....
+''')
+def _moonrock(x, y):
+    if ((x - 7.5) / 6.6) ** 2 + ((y - 11.2) / 4.6) ** 2 > 1 or y > 14: return None
+    c = 'u'
+    if (x - 7.5) + (y - 11) * 1.4 < -4: c = 'm'
+    if (x - 7.5) + (y - 11) * 1.4 > 4: c = 'U'
+    for a, b, r in ((5, 11, 1.2), (10, 10, 1.0), (8.5, 13, 0.8)):
+        if (x - a) ** 2 + (y - b) ** 2 <= r * r: c = 'U' if c != 'U' else 'K'
+    return c
+mr = [list(r) for r in shape(_moonrock)]
+mr[7][12] = 'w'; mr[6][12] = 'y'; mr[8][12] = 'y'; mr[7][11] = 'y'; mr[7][13] = 'y'
+ART['moon_rock'] = fin(mr)
+A('harp', '''
+................
+..kk............
+.kyYk...kkk.....
+.kyYkkkkyyYk....
+.kyYkyyyykkYkk..
+.kyYkkkkkkkyYYk.
+.kyYkw.w.w.kyYk.
+.kyYkw.w.wkyYk..
+.kyYkw.w.kyYk...
+.kyYkw.wkyYk....
+.kyYkw.kyYk.....
+.kyYkwkyYk......
+.kyYkkyYk.......
+.kyYkyYk........
+kyyyYYYYk.......
+kkkkkkkkk.......
+''')
+A('cottage', '''
+..........kkk...
+..........knNk..
+.......kk.knNk..
+......krrkkkkk..
+.....krwrrRk....
+....krwrrrrRk...
+...krwrrrrrrRk..
+..krrrrrrrrrrRk.
+.krrrrrrrrrrrRRk
+kkkkkkkkkkkkkkkk
+.kWWWWWkkWWWWgk.
+.kWwcWknnkWwcgk.
+.kWcbWknNkWcbgk.
+.kWppWkynkWppgk.
+.kggggknNkgggGk.
+.kkkkkkkkkkkkkk.
+''')
+A('lantern', '''
+................
+..kkkkkkkkk.....
+.knnnnnnnnNk....
+.knNkkkkkknk....
+.knNk....kkk....
+.knNk...krrRk...
+.knNk..krwyrRk..
+.knNk..kryyrRk..
+.knNk..krrrrRk..
+.knNk...kRRRk...
+.knNk....kkk....
+.knNk.....k.....
+.knNk...........
+.knNk...........
+knnNNk..........
+kkkkkk..........
+''')
+A('well', '''
+................
+.....kkkkkk.....
+...kkrrrrrRkk...
+..krrrrrrrrrRk..
+.kkkkkkkkkkkkkk.
+..knk..k...knk..
+..knk..k...knk..
+..knk.knk..knk..
+..knk.kNk..knk..
+.kkkkkkkkkkkkkk.
+kWWgWWWgWWWgWWgk
+kggGggGggGggGGGk
+kWgWWWgWWWgWWWGk
+kggGggGggGggGGGk
+kgggggggggggGGGk
+.kkkkkkkkkkkkkk.
+''')
+A('market_stall', '''
+................
+kkkkkkkkkkkkkkkk
+kwwrrwwrrwwrrwwk
+kwwrrwwrrwwrrRRk
+kwkrrkwkrrkwkRRk
+.k.kk.k.kk.k.kk.
+.knk........knk.
+.knk........knk.
+.knkkkkkkkkkknk.
+kkrrkyykllkoOkkk
+kEeeeeeeeeeeeeEk
+knnnnnnnnnnnnNNk
+knNnnNnnNnnNnNNk
+knnnnnnnnnnnnNNk
+kNNNNNNNNNNNNNNk
+kkkkkkkkkkkkkkkk
+''')
+A('flowerpot', '''
+................
+................
+....kk....kk....
+...kppk..kyyk...
+...kpwpk.kyoyk..
+...kkppkkkyyk...
+.kk..kkVkkkk....
+kqqk..kVk.kk....
+.kqqk.kVkkvVk...
+..kkk.kVkvVk....
+.kkkkkkkkkkkkk..
+.kOooooooooOOk..
+..kkkkkkkkkkk...
+...koooooooOk...
+...kOoooooOOk...
+....kkkkkkkk....
+''')
+A('haystack', '''
+................
+................
+................
+.......kk.......
+.....kkyykk.....
+....kyyyyYYk....
+...kyyyyYYYYk...
+..kyyyYYYYYYOk..
+..kyyYYYYYYYOk..
+.kyyYYyYYYYOOOk.
+.kyYYYYYYyYYOOk.
+.kYYYyYYYYYOOOk.
+kyYYYYYYYYOOOOOk
+kYYYyYYYYYYOOOOk
+kOOOOOOOOOOOOOOk
+.kkkkkkkkkkkkkk.
+''')
+A('drum', '''
+................
+................
+..kk........kk..
+..knk......knk..
+...knk....knk...
+....knk..knk....
+.....kkkkkk.....
+...kkWWWWWWkk...
+..kWwwwwwwwwgk..
+..kgWWWWWWWggk..
+..kyrrrrrrrRyk..
+..krwrrrrwrRRk..
+..krrwrrwrrRRk..
+..krrrwwrrrRRk..
+..kyRRRRRRRRyk..
+...kkkkkkkkkk...
+''')
+A('windmill', '''
+..kk.......kk...
+..kWk.....kWk...
+...kWk...kWk....
+....kWkkkWk.....
+.....kkrrk......
+....kWkrkkWk....
+...kWk.kk.kWk...
+..kWk.kWgk.kWk..
+..kk.kWWWgk.kk..
+.....kWWWgk.....
+....kWWkWggk....
+....kWkykggk....
+...kWWkkkWggk...
+...kWWknkWggk...
+...kWWknkWGGk...
+...kkkkkkkkkk...
+''')
+A('fence_white', '''
+................
+..kk.......kk...
+.kwgk.....kwgk..
+.kWgk.....kWgk..
+.kWgk.....kWgk..
+.kWgk.....kWgk..
+kkkkkkkkkkkkkkkk
+WWWWwWWWWWWWwWWW
+gggggggGgggggggg
+kkkkkkkkkkkkkkkk
+.kWgk.....kWgk..
+kkkkkkkkkkkkkkkk
+WWWWWWwWWWWWWWwW
+gggGgggggggggGgg
+kkkkkkkkkkkkkkkk
+.kggk.....kggk..
+''')
+
+# ---------------------------------------------------------------- ambient critters (2 frames, mostly transparent)
+def critter(pats):
+    g = blank()
+    for x, y, p in pats: stamp(g, x, y, p, wrap=False)
+    return fin(g)
+BF1 = ['..k...k..', 'kk.k.k.kk', 'kqpkkkpqk', 'kpypkpypk', '.kppkppk.', 'kpPkkkPpk', '.kk...kk.']
+BF2 = ['...k.k...', '..kkkkk..', '.kqpkpqk.', '.kpykypk.', '..kpkpk..', '..kPkPk..', '...kkk...']
+ART['butterfly1'] = critter([(3, 5, BF1)])
+ART['butterfly2'] = critter([(3, 4, BF2)])
+FF1 = ['..l..', '.lyl.', 'lywyl', '.lyl.', '..l..']
+FF2 = ['.....', '..y..', '.yYy.', '..y..', '.....']
+ART['firefly1'] = critter([(4, 4, FF1), (11, 10, ['y'])])
+ART['firefly2'] = critter([(4, 5, FF2), (11, 9, ['.y.', 'yly', '.y.'])])
+BUB = ['.wwc.', 'w.w.c', 'w...c', 'c...c', '.ccc.']
+BUBs = ['.w.', 'w.c', '.c.']
+ART['bubble1'] = critter([(5, 7, BUB), (10, 4, BUBs), (4, 2, ['c'])])
+ART['bubble2'] = critter([(6, 5, BUB), (9, 2, BUBs), (5, 12, ['.w.', 'w.c', '.c.'])])
+LF1 = ['...kk', '.kkok', 'kooOk', 'kyOk.', '.kk..']
+ART['leaf1'] = critter([(5, 5, LF1)])
+ART['leaf2'] = critter([(7, 8, mirror(LF1))])
+N1 = ['..kk.', '..kPk', '..kpk', '.kkpk', 'kqppk', 'kppPk', '.kkk.']
+N2 = ['..kkkkkk', '..kPPPPk', '..kpkkpk', '.kkpkkpk', 'kqppkqpk', 'kppPkpPk', '.kkk.kk.']
+ART['note1'] = critter([(4, 6, N1)])
+ART['note2'] = critter([(6, 3, N2)])
+SF = ['.m.', 'mwm', '.m.']
+ART['snow1'] = critter([(3, 2, SF), (11, 6, ['w']), (7, 10, SF), (13, 13, ['w']), (2, 12, ['w'])])
+ART['snow2'] = critter([(4, 4, ['w']), (12, 8, SF), (8, 12, ['w']), (1, 9, SF), (10, 1, ['w'])])
+
+# ---------------------------------------------------------------- new characters
+def person2(m, head, body, over=None):
+    """Like person() but with a full custom head (each human NPC gets its own hair / hat silhouette)."""
+    return person(m, head=head, body=body, over=over)
+
+ART['npc_musicien'] = person2(dict(SK, **{'5': 'c', '6': 'b', '7': 'y'}), head='''
+...........kk...
+....kkkkkk.krk..
+...kuuuuuUkrk...
+..kuuuuuuuUUrk..
+..kUUUUUUUUUUUk.
+..knnnsssssnnk..
+..knskwsskwsnk..
+..knskksskksnk..
+..kNpssSSsspNk..
+...kksSSSSskk...
+''', body='''
+...kk5b7b5bkk...
+..k5k757b56k6k..
+..k3k575b56k4k..
+...kBBBBBBBBk...
+....kNNkkNNk....
+....kKKkkKKk....
+''', over='''
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+............kk..
+...........kNNk.
+..kkkk....ksNk..
+.kyooOk..kNkk...
+.kokoOOkkNk.....
+.kOooOOkkk......
+''')
+ART['npc_chevalier'] = person2(dict(SK), head='''
+......kkk.......
+.....krrRk......
+....kkrRRkkk....
+...kWWggggGGk...
+..kWgggggggGGk..
+..kgKKKKKKKKGk..
+..kgskwsskwsGk..
+..kgskksskksGk..
+..kgpssSSsspGk..
+..kgGksSSskGGk..
+''', body='''
+.kWWgkryyrkgGGk.
+.kgGGkryyrkGGGk.
+..kskkrrrRkksk..
+...kKKKyKKKKk...
+....kggkkgGk....
+....kKKkkKKk....
+''')
+ART['npc_prince'] = person2(dict(SK), head='''
+................
+................
+.....kkkkkk.....
+....knnNNNNk....
+...kyYyYyYyYk...
+..kNnNNNNNNNNk..
+..kNskwsskwsNk..
+..ksskksskkssk..
+..kSpssSSsspSk..
+...kksSkkSskk...
+''', body='''
+..kBkkWyWWkkBk..
+.kBbkWWyWWWkbBk.
+.kBbk3WyWW4kbBk.
+.kBBkbbbbbbkBBk.
+.kBk.kKKkKKk.Bk.
+..k..kNNkNNk..k.
+''')
+ART['npc_magicienne'] = person2(dict(SK), head='''
+..........kkk...
+........kkuUk...
+.......kuyuUk...
+......kuyyyUUk..
+kkkkkkkuuyuuUkkk
+kuuuuuuuuuuuuUUk
+.kkoooooooOOkkk.
+..koskwsskwsOk..
+..koskksskksOk..
+..kOpssSSsspOk..
+''', body='''
+..kOOkkSSkkOOk..
+..kOkuuyuuUkOk..
+..k3kuuuuuUk4k..
+...kuuyuuuUUk...
+..kuuuuuyuuUUk..
+..kkkkkkkkkkkk..
+''')
+ART['npc_mamie'] = person2(dict(SK), head='''
+................
+......kkkk......
+.....kWWWgk.....
+....kkkggkkk....
+...kWWWWWWWgk...
+..kWWgssssgWgk..
+..kWkwckkwckgk..
+..kgkckkkckkgk..
+..kgpkkSSkkpgk..
+...kgsskkssgk...
+''', body='''
+..kooyoooyoOOk..
+.kooOkWWkWWkOOk.
+.kOkskWgkgWkskk.
+..kuukbbbbbkuUk.
+..kuuuuuuuuuUUk.
+...kkNNkkNNkkk..
+''')
+A('npc_farfadet', """
+................
+............kk..
+..........kkyyk.
+........kllvVk..
+......kllvvvVk..
+....kkllvvvvVVk.
+..kVVVVVyYVVVVVk
+.kkoossssssookk.
+kskoskwsskksoksk
+.kksskksssssskk.
+..kSpkwwwwkpSk..
+...kSskkkksSk...
+..kskvvyyvvksk..
+...kvvvvvvVVk...
+....knnkknNk....
+...kVVkk.kVVk...
+""")
+
+A('npc_sirene', """
+................
+.....kkkkkk.....
+....kuwuuuuk....
+...kuwuuuuuUk...
+..kuuuuuuuuuUk..
+..kuuussssupUk..
+..kuskwsskwsUk..
+..kuskksskksUk..
+..kUpssSSsspUk..
+..kUUksSSskUUk..
+..kUUksssskUUk..
+..kUkqpkkqpkUk..
+..kUklvlvlVkUk..
+.kgkkvlvlvVk.kk.
+kgWgkkvlvVVkkcck
+kGGGGGkkkkkkcbBk
+""")
+A('npc_tortue', """
+................
+................
+.....kkkkkk.....
+....klllllvk....
+...kllllllllk...
+...klkwllkwlk...
+...klkkllkklk...
+...kpllkkllpk...
+..kkkvllllvkkk..
+.knEnkkkkkknEnk.
+kknEEnEnnEnEEnkk
+klknnEEnnEEnnklk
+kllknnnEEnnnkllk
+.kvkkNNNNNNkkvk.
+..kk.kvkkvk.kk..
+.....kkkkkk.....
+""")
+A('npc_poulpe', """
+................
+.....kkkkkk.....
+....kqpppppk....
+...kqwqppppPk...
+..kpqqpppppPPk..
+..kppppqpppPPk..
+..kpkwppppkwPk..
+..kpkkppppkkPk..
+..kqppppppppqk..
+..kpPpkkkkpPPk..
+...kpppppppPk...
+..kpkpkpkpkpkPk.
+.kpkkPkpkPkkpPk.
+.kPk.kpkpk..kPk.
+..kk.kPkPk...kk.
+......kkkk......
+""")
+A('npc_crabe', """
+................
+..kk........kk..
+.krrk......krrk.
+.krRk.k..k.krRk.
+.kkrk.kk.kk.kRkk
+..kRkkwk.kwkkRk.
+...kkrkkkkrkkk..
+...krrrrrrrrRk..
+..krrkwrrkwrRRk.
+..krrkkrrkkrRRk.
+..krprrkkrrpRRk.
+..kRrrrrrrrRRRk.
+.krkRRRRRRRRRkRk
+.kRkkkkkkkkkkkRk
+..k.kRk..kRk..k.
+.....k....k.....
+""")
+A('npc_pegase', """
+................
+.kkk.....kk.....
+kwwWk...kqk.....
+kWWWmk.kcWWWWk..
+.kWWmkkcbWWkwWk.
+.kWWmmkbcWWkkWWk
+..kWWmkcbWWWWpWk
+..kmWmkbcWWWWWgk
+...kmmkcWWkkkkk.
+.kk.kkkWWWWWWk..
+kcbkWWWWWWWWWWk.
+kbukWWWWWWWWWgk.
+.kmkgWWWWWWWggk.
+..kkkWgkkkkWgk..
+....kWgk..kWgk..
+....kggk..kggk..
+""")
+A('npc_etoile', """
+.......kk.......
+......kyyk......
+......kwyk......
+.....kwyyYk.....
+kkkkkkwyyyYkkkkk
+kyyywyyyyyyyyyYk
+.kyyykwyykwyyYk.
+..kyykkyykkyYk..
+...kpykyykypk...
+...kyyykkyyYk...
+..kyyyyyyyyyYk..
+..kyyyYyyyyYYk..
+.kyyyYk..kyyYYk.
+.kyyYk....kyYYk.
+.kppk......kppk.
+.kkk........kkk.
+""")
+A('npc_nuage', """
+................
+................
+................
+.....kkkk.......
+....kwwWWkkkk...
+..kkwWWWWwwWWk..
+.kwwWWWWWWWWWmk.
+kwWWkwWWWWkwWWmk
+kWWWkkWWWWkkWWmk
+kWpWWWWkkWWWpWmk
+kWWWWWWWWWWWWmmk
+kmWWWWWWWWWWWmmk
+.kmmWWWWWWWWmmk.
+..kkmmmmmmmmkk..
+....kkkkkkkk....
+................
+""")
+A('npc_oiseau', """
+................
+................
+.......kk.......
+......kBbk......
+....kkkbbkkk....
+...kbbbbbbbBk...
+..kbbbbbbbbbBk..
+..kbkwbbbbkwBk..
+..kbkkbyybkkBk..
+.kBbpbkyykbpBBk.
+.kBbbooooooBBBk.
+.kBkooooooookBk.
+..kkoowwwwooBkk.
+...kkWwwwwWkk...
+.....kokkok.....
+....kokk.kok....
+""")
+A('npc_ourson', """
+................
+..kkk......kkk..
+.knEnk....knEnk.
+.knENkkkkkkNENk.
+..knnnnnnnnnNk..
+.knnnnnnnnnnNNk.
+.knnkwnnnnkwNNk.
+.knnkknnnnkknNk.
+.knpneekkeenpNk.
+..knneeeeeennk..
+...kkbkbbkbkk...
+..knnkbkkbknNk..
+.kenknneenNkkeNk
+.keeknneeenNkNNk
+..kknnnkknnNkk..
+...kkkkkkkkkk...
+""")
+A('npc_herisson', """
+................
+....k...k...k...
+...knk.knk.knk..
+..kNnNkNnNkNnNk.
+.kNnNnNnNnNnNnNk
+kNnNnNnNnNnNnNnk
+kNnkeeeeeeeeknNk
+.kNkekweekweknk.
+kNnkekkeekkeknNk
+.kNkpeekkeepkNk.
+..kkeeekkeeekk..
+...keeeeeeeEk...
+..kNkeEEEEEkNk..
+..knkEeeeeEknk..
+...kkEEkkEEkk...
+....kkk..kkk....
+""")
+A('npc_ecureuil', """
+...........kkk..
+..k...k...kOook.
+.kOk.kOk..kOooOk
+.kOOkOOk.kOoooOk
+.kooooooOkkOooOk
+.kokwokwOk.kOoOk
+.kokkokkOk.kOoOk
+.kpeekeepk.kOoOk
+..keeeeeek.kOoOk
+..koeeeeOkkOoOk.
+.koeknnkekOOk...
+.kOekyYkekOk....
+.kOOkkkkOOk.....
+..kOooooOOk.....
+..kOOkkOOk......
+..kkk..kkk......
+""")
+A('npc_papillon', """
+.kk..k....k..kk.
+kqpk..k..k..kpPk
+kpypk.kkkk.kpyPk
+kpppkkuuuukkpPPk
+kpyppkuwkwkppyPk
+.kppkuukkuukpPk.
+..kkkpuuuupkkk..
+.kckkkuuuukkkck.
+kccbkkkUUkkkcbBk
+kcwbk.kUUk.kbwBk
+kcbbk.kUUk.kbbBk
+.kBk..kUUk..kBk.
+..k....kk....k..
+................
+................
+................
+""")
+A('npc_abeille', """
+................
+.....k....k.....
+......k..k......
+.kk...kkkk...kk.
+kwck.kyyyyk.kcwk
+kccwkyyyyyykwcck
+.kcckykwykwkcck.
+..kkkykkykkkkk..
+...kpyyyyyypk...
+...kyyykkyyYk...
+..kkkkkkkkkkkk..
+..kyyyyyyyyyYk..
+..kkkkkkkkkkkk..
+...kyyyyyyyYk...
+....kkkYkkkk....
+......kkk.......
+""")
+
+# characters built with layered parts (each part gets its own outline, painted over what is under it)
+def ell(cx, cy, rx, ry):
+    return {(x, y) for y in range(16) for x in range(16) if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1}
+def part(g, cells, col):
+    for x, y in cells:
+        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if 0 <= x + a < 16 and 0 <= y + b < 16 and (x + a, y + b) not in cells: g[y + b][x + a] = 'k'
+    for x, y in cells: g[y][x] = col(x, y) if callable(col) else col
+def put(g, x, y, pat):
+    stamp(g, x, y, pat, wrap=False)
+EYE = ['kw', 'kk']
+
+def papillon():
+    g = blank()
+    for cx in (3.2, 11.8):
+        part(g, ell(cx, 5.0, 3.3, 3.9), lambda x, y, cx=cx: 'y' if (abs(x - cx) < 1 and abs(y - 4.5) < 1.2) else ('q' if (y < 3 and (x - cx) * (1 if cx < 8 else -1) < 0.5) else ('P' if x >= 13 else 'p')))
+    for cx in (4.3, 10.7):
+        part(g, ell(cx, 10.6, 2.6, 2.7), lambda x, y, cx=cx: 'w' if (y < 10 and abs(x - cx) < 1) else ('B' if x >= 12 or y >= 12 else 'b' if y > 10 else 'c'))
+    part(g, {(x, y) for x in (7, 8) for y in range(9, 14)}, lambda x, y: 'U' if x == 8 else 'u')
+    part(g, ell(7.5, 6.2, 3.4, 2.7), lambda x, y: 'm' if x + y < 10 else ('U' if x - 7.5 + y - 6.2 > 2.5 else 'u'))
+    put(g, 5, 6, EYE); put(g, 9, 6, EYE)
+    g[8][7] = 'U'; g[8][8] = 'U'
+    for x, y in ((6, 3), (6, 2), (9, 3), (9, 2)): g[y][x] = 'k'
+    for x in (6, 9):
+        g[1][x] = 'p'; g[0][x] = 'k'; g[1][x - 1] = 'k'; g[1][x + 1] = 'k'
+    return fin(outline(g))
+ART['npc_papillon'] = papillon()
+
+def abeille():
+    g = blank()
+    for cx in (3.0, 12.0):
+        part(g, ell(cx, 6.0, 2.5, 2.2), lambda x, y, cx=cx: 'w' if y < 6 and abs(x - cx) < 1.5 else 'c')
+    part(g, ell(7.5, 11.8, 4.6, 3.3), lambda x, y: 'k' if y in (11, 13) else ('Y' if x >= 11 or y >= 14 else 'y'))
+    part(g, ell(7.5, 5.8, 4.4, 3.6), lambda x, y: 'w' if (x, y) in ((5, 3), (6, 3), (4, 4)) else ('Y' if (x - 7.5) + (y - 5.8) > 3.4 else 'y'))
+    put(g, 5, 5, EYE); put(g, 9, 5, EYE)
+    g[7][4] = 'p'; g[7][11] = 'p'; g[8][7] = 'k'; g[8][8] = 'k'
+    for x, y in ((5, 1), (6, 2), (10, 1), (9, 2)): g[y][x] = 'k'
+    g[15][7] = 'k'; g[15][8] = 'k'
+    return fin(outline(g))
+ART['npc_abeille'] = abeille()
+
+# <<< EXT2 (section end)
+
 # ---------------------------------------------------------------- output
 def check():
     errs = []

@@ -378,6 +378,7 @@
   S.album = function () {
     const p = Store.current();
     const comps = (window.STORY ? STORY.encounters.filter((e) => e.companion) : []);
+    if (window.STORY && STORY.farfadet) comps.push({ id: "filou", npc: STORY.farfadet.npc, name: STORY.farfadet.name });
     const endings = Object.keys(p.endings || {}).length;
     let totalEndings = 0;
     if (window.STORY) STORY.quests.forEach((q) => (totalEndings += q.finaleChoice.options.length));

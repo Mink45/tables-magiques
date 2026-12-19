@@ -131,6 +131,98 @@ def scene(spr, pal, ch):
         big.paste(blk, (x + 4, y + 4)); d.text((x + 4, y + 200), n, fill=(255, 255, 255, 255))
     big.save(os.path.join(OUT, 'sheet_tiling.png'))
 
+
+# ---- extension 2 (new biomes) ----
+NEW_TILES = ['cloud', 'path_rainbow', 'path_gold', 'wet_sand', 'village_grass', 'cobble_warm']
+NEW_OBJS = ['palm', 'shell', 'starfish', 'sandcastle', 'coral', 'boat', 'umbrella', 'cloud_puff', 'rainbow_arch', 'star_lamp',
+            'moon_rock', 'harp', 'cottage', 'lantern', 'well', 'market_stall', 'flowerpot', 'haystack', 'drum', 'windmill', 'fence_white']
+NEW_CRIT = ['butterfly1', 'butterfly2', 'firefly1', 'firefly2', 'bubble1', 'bubble2', 'leaf1', 'leaf2', 'note1', 'note2', 'snow1', 'snow2']
+NEW_NPC = ['npc_sirene', 'npc_tortue', 'npc_poulpe', 'npc_crabe', 'npc_pegase', 'npc_etoile', 'npc_nuage', 'npc_oiseau', 'npc_musicien',
+           'npc_chevalier', 'npc_prince', 'npc_magicienne', 'npc_mamie', 'npc_ourson', 'npc_herisson', 'npc_ecureuil', 'npc_papillon',
+           'npc_abeille', 'npc_farfadet']
+NEW_ALL = NEW_TILES + NEW_OBJS + NEW_CRIT + NEW_NPC
+
+def mock(spr, pal, ch, fname, legend, ground, objs, chars):
+    """10x8 tile mock scene: ground = list of strings (legend chars), objs/chars = {(x, y): name}."""
+    H, W = len(ground), len(ground[0])
+    im = Image.new('RGBA', (W * 16, H * 16))
+    cache = {}
+    def r1(n):
+        if n not in cache: cache[n] = render(spr[n], pal, ch, 1)
+        return cache[n]
+    for y, row in enumerate(ground):
+        for x, c in enumerate(row): im.alpha_composite(r1(legend[c]), (x * 16, y * 16))
+    for layer in (objs, chars):
+        for (x, y), n in sorted(layer.items(), key=lambda kv: kv[0][1]):
+            if n in spr: im.alpha_composite(r1(n), (x * 16, y * 16))
+    im.resize((W * 16 * 4, H * 16 * 4), Image.NEAREST).save(os.path.join(OUT, fname))
+
+def biome_scenes(spr, pal, ch):
+    mock(spr, pal, ch, 'scene_sea.png', {'s': 'sand', 'w': 'wet_sand', 'o': 'water1', 'O': 'water2', 'b': 'bridge'}, [
+        'ssssssssss',
+        'ssssssssss',
+        'ssssssssss',
+        'ssssssssss',
+        'wwwwwwwwww',
+        'wwwwwwwwww',
+        'oooOoooooO',
+        'ooooooOooo'],
+        {(0, 0): 'palm', (8, 0): 'palm', (3, 0): 'umbrella', (6, 2): 'sandcastle', (1, 2): 'shell', (9, 3): 'starfish',
+         (4, 4): 'starfish', (8, 5): 'shell', (0, 5): 'boat', (1, 5): 'boat', (2, 6): 'coral', (7, 7): 'coral', (5, 6): 'bubble1', (8, 6): 'bubble2'},
+        {(4, 2): 'hero_down0', (2, 4): 'npc_crabe', (6, 4): 'npc_tortue', (9, 6): 'npc_sirene', (4, 7): 'npc_poulpe'})
+    mock(spr, pal, ch, 'scene_sky.png', {'c': 'cloud', 'g': 'path_gold', 'r': 'path_rainbow'}, [
+        'cccgcccccc',
+        'cccgcccccc',
+        'cccggggrrr',
+        'cccccccrcc',
+        'cccccccrcc',
+        'ggggggggcc',
+        'cccccccgcc',
+        'cccccccgcc'],
+        {(0, 0): 'cloud_puff', (1, 0): 'cloud_puff', (5, 0): 'rainbow_arch', (2, 2): 'star_lamp', (6, 1): 'star_lamp', (9, 0): 'moon_rock',
+         (8, 4): 'harp', (0, 4): 'cloud_puff', (9, 7): 'cloud_puff', (5, 7): 'moon_rock', (1, 7): 'rainbow_arch', (6, 3): 'firefly1', (2, 6): 'note1'},
+        {(3, 3): 'hero_down0', (5, 3): 'npc_pegase', (9, 2): 'npc_etoile', (1, 6): 'npc_nuage', (4, 6): 'npc_oiseau', (9, 5): 'npc_magicienne'})
+    mock(spr, pal, ch, 'scene_village.png', {'v': 'village_grass', 'c': 'cobble_warm', 'g': 'grass'}, [
+        'vvvvcvvvvv',
+        'vvvvcvvvvv',
+        'cccccccccc',
+        'vvvvccvvvv',
+        'vvvvccvvvv',
+        'vvvvccvvvv',
+        'vvvvccvvvv',
+        'vvvvccvvvv'],
+        {(0, 0): 'cottage', (1, 0): 'cottage', (2, 0): 'flowerpot', (6, 0): 'market_stall', (7, 0): 'market_stall', (9, 0): 'windmill',
+         (3, 1): 'lantern', (8, 1): 'drum', (0, 3): 'well', (8, 3): 'haystack', (0, 6): 'fence_white', (1, 6): 'fence_white', (2, 6): 'fence_white',
+         (3, 3): 'flowerpot', (9, 6): 'lantern', (7, 6): 'butterfly1', (2, 4): 'leaf1', (6, 1): 'note1'},
+        {(5, 1): 'npc_musicien', (4, 3): 'hero_down0', (6, 3): 'npc_chevalier', (2, 3): 'npc_prince', (7, 5): 'npc_magicienne',
+         (1, 4): 'npc_mamie', (3, 5): 'npc_farfadet', (9, 3): 'npc_lutin', (8, 7): 'npc_princesse'})
+    mock(spr, pal, ch, 'scene_forest_animals.png', {'g': 'grass', 'h': 'grass2', 'd': 'grass_dark', 'p': 'path_dirt', 'n': 'snow'}, [
+        'ddddgggghg',
+        'dgggpppggg',
+        'gghgpgggng',
+        'ggggpgghnn',
+        'ggppphggnn',
+        'ggpggggnnn',
+        'hgpgggnnnn',
+        'ggpggnnnnn'],
+        {(0, 0): 'tree', (1, 0): 'pine', (3, 0): 'tree', (8, 1): 'blossom_tree', (2, 3): 'flowers', (7, 2): 'mushroom', (0, 5): 'bush',
+         (6, 1): 'butterfly2', (3, 5): 'butterfly1', (9, 1): 'leaf2', (1, 2): 'firefly2', (8, 4): 'snow1', (8, 6): 'snow2', (5, 6): 'roses', (9, 7): 'pine'},
+        {(5, 2): 'hero_down0', (3, 2): 'npc_ourson', (6, 4): 'npc_herisson', (0, 3): 'npc_ecureuil', (4, 6): 'npc_papillon',
+         (6, 7): 'npc_abeille', (9, 5): 'npc_farfadet', (1, 6): 'npc_lapin'})
+
+def tiling(tiles, spr, pal, ch, fname):
+    big = Image.new('RGBA', (3 * 272, ((len(tiles) + 2) // 3) * 300), (60, 50, 80, 255))
+    d = ImageDraw.Draw(big)
+    for i, n in enumerate(tiles):
+        blk = Image.new('RGBA', (64, 64))
+        t = render(spr[n], pal, ch, 1)
+        for yy in range(4):
+            for xx in range(4): blk.alpha_composite(t, (xx * 16, yy * 16))
+        blk = blk.resize((256, 256), Image.NEAREST)
+        x, y = (i % 3) * 272, (i // 3) * 300
+        big.paste(blk, (x + 8, y + 8)); d.text((x + 8, y + 270), n, fill=(255, 255, 255, 255))
+    big.save(os.path.join(OUT, fname))
+
 ORDER_TILES = ['grass', 'grass2', 'grass_dark', 'sand', 'snow', 'candy', 'lawn', 'marble', 'path_dirt', 'path_stone',
                'path_ice', 'water1', 'water2', 'bridge', 'carpet']
 
@@ -138,7 +230,7 @@ def main():
     pal, hc = load_palette()
     spr = load_sprites()
     validate(spr, pal)
-    names = list(spr)
+    names = [n for n in spr if n not in NEW_ALL]
     alt = {'1': hexrgb('#6b3f2a'), '2': hexrgb('#3d2418'), '3': hexrgb('#b8805a'), '4': hexrgb('#8f5c3c'),
            '5': hexrgb('#4aa3e8'), '6': hexrgb('#2f5fb8'), '7': hexrgb('#ffe066')}
     tiles = [n for n in names if n in ORDER_TILES]
@@ -170,6 +262,21 @@ def main():
     sheet(list(combos), spr2, pal, hc, 'sheet4b_accessories_on_hero.png', cols=6, ground='grass')
     sheet(icons, spr, pal, hc, 'sheet5_icons.png')
     scene(spr, pal, hc)
+    # extension 2 sheets
+    have = lambda L: [n for n in L if n in spr]
+    sheet(have(NEW_TILES), spr, pal, hc, 'sheet6_new_tiles.png', cols=6)
+    sheet(have(NEW_OBJS), spr, pal, hc, 'sheet7_new_objects.png')
+    sheet(have(NEW_OBJS), spr, pal, hc, 'sheet7b_new_objects_on_grass.png', ground='village_grass')
+    sheet(have(NEW_CRIT), spr, pal, hc, 'sheet8_critters_on_grass.png', cols=6, ground='grass')
+    sheet(have(NEW_CRIT), spr, pal, hc, 'sheet8b_critters_on_water_snow.png', cols=6, ground='water1')
+    sheet(have(NEW_CRIT), spr, pal, hc, 'sheet8c_critters_on_snow.png', cols=6, ground='snow')
+    sheet(have(NEW_NPC), spr, pal, hc, 'sheet9_new_characters.png')
+    sheet(have(NEW_NPC), spr, pal, hc, 'sheet9b_new_characters_on_grass.png', ground='grass')
+    sheet(['hero_down0', 'npc_princesse', 'npc_reine', 'npc_fee', 'npc_danseuse', 'npc_marchand', 'npc_boulanger', 'npc_lutin']
+          + have(['npc_sirene', 'npc_musicien', 'npc_chevalier', 'npc_prince', 'npc_magicienne', 'npc_mamie', 'npc_farfadet']),
+          spr, pal, hc, 'sheet9c_all_humans_lineup.png', ground='village_grass')
+    tiling(have(NEW_TILES), spr, pal, hc, 'sheet6b_new_tiling.png')
+    biome_scenes(spr, pal, hc)
     print('OK', len(spr), 'sprites')
 
 if __name__ == '__main__':

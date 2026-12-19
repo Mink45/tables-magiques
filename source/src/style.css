@@ -247,3 +247,13 @@ textarea.code { width: 100%; height: 110px; font-family: ui-monospace, monospace
 @media (min-width: 700px) { .quiz { justify-content: center; } }
 .ans.shake { display: inline-block; }
 @media (max-width: 480px) { .hud .companions { display: none; } }
+.worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.world {
+  font-family: var(--font); font-weight: 800; font-size: 13px; color: var(--ink); background: #fff; border: 3px solid var(--ink);
+  border-radius: 10px; padding: 4px 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+  box-shadow: 0 3px 0 var(--ink); line-height: 1.1; min-height: 44px;
+}
+.world img { width: 100%; height: auto; aspect-ratio: 5 / 3; border-radius: 6px; }
+.world .surprise { width: 100%; aspect-ratio: 5 / 3; display: grid; place-items: center; font-size: 40px; color: #fff; border-radius: 6px;
+  background: linear-gradient(135deg, var(--pink), var(--lav), var(--blue)); text-shadow: 0 3px 0 var(--ink); }
+.world.on { background: #ffe6f6; outline: 4px solid var(--pink2); outline-offset: 1px; }
