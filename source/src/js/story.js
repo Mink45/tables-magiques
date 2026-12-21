@@ -17,11 +17,23 @@
     plage: { ground: ["sand", "sand", "wet_sand"], path: "path_stone", deco: ["palm", "umbrella", "sandcastle", "coral", "boat"], soft: ["shell", "starfish"], barrier: "water", ponds: true, music: "plage", critter: "bubble" },
     nuages: { ground: ["cloud"], path: "path_rainbow", path2: "path_gold", deco: ["cloud_puff", "rainbow_arch", "star_lamp", "moon_rock", "harp"], soft: [], barrier: ["cloud_puff", "moon_rock", "cloud_puff"], music: "nuages", critter: "firefly" },
     village: { ground: ["village_grass"], path: "cobble_warm", deco: ["cottage", "lantern", "well", "market_stall", "flowerpot", "haystack", "windmill", "drum", "tree"], soft: ["flowers"], barrier: ["fence_white", "fence_white", "cottage"], music: "village", critter: "note" },
+    cirque: { ground: ["sawdust"], path: "ring_path", deco: ["tent_small", "balloon", "popcorn", "ball_big", "podium"], soft: [], barrier: ["tent_small", "balloon", "tent_small"], music: "cirque", critter: "note" },
+    recif: { ground: ["seabed"], path: "reef_path", deco: ["seaweed", "anemone", "giant_shell", "sunken_column", "pearl_clam", "coral"], soft: ["starfish", "shell"], barrier: ["rock_reef", "seaweed", "rock_reef"], music: "recif", critter: "bubble" },
+    dragons: { ground: ["warm_rock"], path: "ember_path", deco: ["dragon_egg", "gem_cluster", "volcano_rock", "nest", "ember_flower"], soft: [], barrier: "lava", bridge: "ember_path", fence: ["volcano_rock", "gem_cluster"], ponds: true, music: "dragons", critter: "firefly" },
+    bibliotheque: { ground: ["wood_floor"], path: "rug", deco: ["book_pile", "candle", "globe", "reading_chair", "scroll", "desk", "bookshelf"], soft: [], barrier: ["bookshelf"], music: "bibliotheque", critter: "firefly" },
     chateau: { ground: ["marble"], path: "carpet", deco: ["fountain", "roses"], soft: [], sparse: true, barrier: ["pillar"], music: "chateau", critter: "note" },
   };
   const SOFT = new Set(["flowers", "roses", "lilypad", "sparkle1", "chest_closed", "chest_open", "portal", "shell", "starfish"]);
-  const BIOME_ORDER = ["prairie", "foret", "lac", "montagne", "bonbons", "jardins", "plage", "nuages", "village"];
-  const PREVIEW_NPC = { prairie: "lapin", foret: "renard", lac: "cygne", montagne: "lutin", bonbons: "boulanger", jardins: "princesse", plage: "sirene", nuages: "pegase", village: "musicien" };
+  const BIOME_ORDER = ["prairie", "foret", "lac", "montagne", "bonbons", "jardins", "plage", "nuages", "village", "cirque", "recif", "dragons", "bibliotheque"];
+  const PREVIEW_NPC = { prairie: "lapin", foret: "renard", lac: "cygne", montagne: "lutin", bonbons: "boulanger", jardins: "princesse", plage: "sirene", nuages: "pegase", village: "musicien", cirque: "otarie", recif: "dauphin", dragons: "dragonne", bibliotheque: "souris" };
+  // Monument (dessin 2x2 tuiles) propre à chaque royaume
+  const LANDMARK = { prairie: "lm_big_tree", foret: "lm_mushroom_house", lac: "lm_swan_fountain", montagne: "lm_crystal_tower", bonbons: "lm_cake_castle", jardins: "lm_fountain_big", plage: "lm_lighthouse", nuages: "lm_cloud_palace", village: "lm_bandstand", cirque: "lm_carousel", recif: "lm_reef_arch", dragons: "lm_volcano", bibliotheque: "lm_book_tower" };
+  const LM_PART = "_lm"; // case occupée par un monument (non dessinée)
+  const isLm = (o) => !!o && (o === LM_PART || o.startsWith("lm_"));
+  // Eau et lave : on ne marche pas dessus
+  const isLiquid = (g) => !!g && (g.startsWith("water") || g.startsWith("lava"));
+  const liquidOf = (B) => (typeof B.barrier === "string" ? B.barrier : null);
+  const bridgeOf = (B) => B.bridge || "bridge";
 
   // Choisit un élément en préférant ceux que l'enfant a le moins vus
   function leastSeen(list, cat) {
@@ -46,7 +58,7 @@
     const x = c.getContext("2d"); x.imageSmoothingEnabled = false;
     const put = (n, i, j) => { const im = Gfx.get(n); if (im) x.drawImage(im, i * T * S, j * T * S, T * S, T * S); };
     for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) put(j === 1 ? B.path : B.ground[(i + j) % B.ground.length], i, j);
-    if (B.barrier === "water") for (let i = 0; i < 5; i++) put("water1", i, 0);
+    if (liquidOf(B)) for (let i = 0; i < 5; i++) put(liquidOf(B) + "1", i, 0);
     else [0, 2, 4].forEach((i, k) => put(B.deco[k % B.deco.length], i, 0));
     put(B.deco[(B.deco.length - 1) % B.deco.length], 4, 2);
     if (B.soft.length) put(B.soft[0], 1, 2);
@@ -137,7 +149,7 @@
       companions: [], charms: 0, usedEnc: new Set(), usedEvt: new Set(),
       choices: [], ending: null, chapter: 0,
       filouScenes: shuffle(STORY.farfadet.scenes.map((sc, i) => i)), filouMet: 0, filouKind: 0,
-      usedWander: new Set(), bonusGood: 0,
+      usedWander: new Set(), bonusGood: 0, sceneNext: 0, treasures: [],
     };
     const first = BIOMES[cfg.start] && cfg.start !== "chateau" ? cfg.start : pick(BIOME_ORDER);
     buildScreen();
@@ -275,7 +287,7 @@
     const key = (x, y) => y * W + x;
     const setPath = (x, y) => { path.add(key(x, y)); ground[y][x] = B.path; };
     const barrierAt = (x, y) => {
-      if (B.barrier === "water") { ground[y][x] = pick(["water1", "water1"]); obj[y][x] = null; }
+      if (liquidOf(B)) { ground[y][x] = liquidOf(B) + "1"; obj[y][x] = null; }
       else obj[y][x] = pick(B.barrier);
     };
     const cx = 5;
@@ -297,7 +309,7 @@
       for (let x = Math.min(px, ox); x <= Math.max(px, ox); x++) setPath(x, tr);
       for (let y = tr; y >= yb; y--) setPath(ox, y);
       for (let x = 0; x < W; x++) if (x !== ox) barrierAt(x, yb);
-      if (B.barrier === "water") ground[yb][ox] = "bridge";
+      if (liquidOf(B)) ground[yb][ox] = bridgeOf(B);
       barriers.push({ y: yb, x: ox });
       px = ox; py = yb;
     }
@@ -321,17 +333,40 @@
         portals.push({ x, y: topY, to: exits[i] });
         if (exits.length === 2) obj[2][x + (i === 0 ? 1 : -1)] = "sign";
       });
-      if (exits.length === 2) for (let x = 3; x <= W - 4; x++) { if (!path.has(key(x, 2))) obj[2][x] = pick(Array.isArray(B.barrier) ? B.barrier : ["reeds"]); }
+      if (exits.length === 2) for (let x = 3; x <= W - 4; x++) { if (!path.has(key(x, 2))) obj[2][x] = pick(Array.isArray(B.barrier) ? B.barrier : B.fence || ["reeds"]); }
+    }
+    const isBarrierRow = (y) => y === 0 || y === H - 1 || y === topY || barriers.some((b) => b.y === y);
+    // Monument du royaume : 2x2 cases hors du chemin (ancre = case en bas à gauche)
+    let landmark = null;
+    if (LANDMARK[biome] && Gfx.get(LANDMARK[biome])) {
+      const spots = [];
+      for (let y = 6; y < H - 3; y++) {
+        if (isBarrierRow(y) || isBarrierRow(y - 1)) continue;
+        for (let x = 0; x < W - 1; x++) {
+          const cells = [[x, y], [x + 1, y], [x, y - 1], [x + 1, y - 1]];
+          if (cells.some(([a, b]) => path.has(key(a, b)) || obj[b][a] || isLiquid(ground[b][a]))) continue;
+          if (run.zoneIdx === 0 && Math.abs(y - (H - 4)) <= 2) continue; // place pour la personne qui confie la quête
+          // de préférence au bord du chemin, pour qu'on le voie bien
+          const near = cells.some(([a, b]) => path.has(key(a - 1, b)) || path.has(key(a + 1, b)) || path.has(key(a, b + 1)));
+          spots.push({ x, y, w: near ? 3 : 1 });
+        }
+      }
+      if (spots.length) {
+        let r = Math.random() * spots.reduce((a, b) => a + b.w, 0);
+        const sp = spots.find((s) => (r -= s.w) <= 0) || spots[spots.length - 1];
+        obj[sp.y][sp.x] = LANDMARK[biome];
+        obj[sp.y][sp.x + 1] = LM_PART; obj[sp.y - 1][sp.x] = LM_PART; obj[sp.y - 1][sp.x + 1] = LM_PART;
+        landmark = { x: sp.x, y: sp.y, sprite: LANDMARK[biome] };
+      }
     }
     // Décor
-    const isBarrierRow = (y) => y === 0 || y === H - 1 || y === topY || barriers.some((b) => b.y === y);
     for (let y = 1; y < H - 1; y++) {
       if (isBarrierRow(y)) continue;
       for (let x = 0; x < W; x++) {
         if (path.has(key(x, y)) || obj[y][x]) continue;
         const r = Math.random();
         const nearPath = path.has(key(x - 1, y)) || path.has(key(x + 1, y));
-        if (B.ponds && r < 0.08 && !nearPath && x > 0 && x < W - 1) { ground[y][x] = "water1"; if (Math.random() < 0.4) obj[y][x] = "lilypad"; }
+        if (B.ponds && r < 0.08 && !nearPath && x > 0 && x < W - 1) { const lq = liquidOf(B) || "water"; ground[y][x] = lq + "1"; if (lq === "water" && Math.random() < 0.4) obj[y][x] = "lilypad"; }
         else if (r < (B.sparse ? 0.05 : nearPath ? 0.1 : 0.24)) obj[y][x] = pick(B.deco);
         else if (r < 0.34 && B.soft.length) obj[y][x] = pick(B.soft);
       }
@@ -359,20 +394,36 @@
       npcs.push({ kind: "finale", x: cx, y: 2, sprite: "npc_" + run.quest.finaleNpc, active: true, phase: 0 });
       obj[2][cx - 2] = "fountain"; obj[2][cx + 2] = "fountain";
     }
-    // Événement (choix sans calcul) dans une zone sur deux environ
-    const evts = STORY.events.filter((e) => !run.usedEvt.has(e.id) && (e.biomes.includes(biome) || e.biomes.includes("*")));
-    if (!final && evts.length && (Math.random() < 0.7 || run.zoneIdx === 0)) {
-      const ev = leastSeen(evts, "evt");
-      // emplacement à côté du chemin, dans une rangée libre
+    // Emplacement à côté du chemin, dans une rangée libre, loin des autres personnages
+    const sideSpots = () => {
       const spots = [];
       for (let y = 3; y < H - 3; y++) {
         if (isBarrierRow(y) || isBarrierRow(y - 1) || isBarrierRow(y + 1)) continue;
         for (let x = 0; x < W; x++) {
-          if (path.has(key(x, y)) || ground[y][x].startsWith("water")) continue;
+          if (path.has(key(x, y)) || isLiquid(ground[y][x]) || obj[y][x] === "sign" || isLm(obj[y][x])) continue;
           if (npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) < 3)) continue;
           if (path.has(key(x - 1, y)) || path.has(key(x + 1, y))) spots.push([x, y]);
         }
       }
+      return spots;
+    };
+    // Scène de la quête : un personnage de l'histoire revient à chaque royaume
+    const scenes = run.quest.scenes || [];
+    if (!final && run.sceneNext < scenes.length) {
+      const spots = sideSpots();
+      if (spots.length) {
+        const [x, y] = pick(spots);
+        const sc = scenes[run.sceneNext];
+        obj[y][x] = null;
+        npcs.push({ kind: "scene", x, y, sprite: Gfx.get("npc_" + sc.npc) ? "npc_" + sc.npc : "npc_" + run.quest.giver, scene: sc, sceneIdx: run.sceneNext, active: true, phase: Math.random() * 6 });
+        run.sceneNext++;
+      }
+    }
+    // Événement (choix sans calcul) dans une zone sur deux environ
+    const evts = STORY.events.filter((e) => !run.usedEvt.has(e.id) && (e.biomes.includes(biome) || e.biomes.includes("*")));
+    if (!final && evts.length && (Math.random() < 0.7 || run.zoneIdx === 0)) {
+      const ev = leastSeen(evts, "evt");
+      const spots = sideSpots();
       if (spots.length) {
         const [x, y] = pick(spots);
         run.usedEvt.add(ev.id); markSeen("evt", ev.id);
@@ -382,15 +433,7 @@
     }
     // Filou le farfadet : une apparition par zone
     if (!final && run.filouScenes.length) {
-      const spots = [];
-      for (let y = 3; y < H - 3; y++) {
-        if (isBarrierRow(y) || isBarrierRow(y - 1) || isBarrierRow(y + 1)) continue;
-        for (let x = 0; x < W; x++) {
-          if (path.has(key(x, y)) || ground[y][x].startsWith("water") || obj[y][x] === "sign") continue;
-          if (npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) < 3)) continue;
-          if (path.has(key(x - 1, y)) || path.has(key(x + 1, y))) spots.push([x, y]);
-        }
-      }
+      const spots = sideSpots();
       if (spots.length) {
         const [x, y] = pick(spots);
         obj[y][x] = null;
@@ -398,15 +441,22 @@
       }
     }
     // Coffre caché
+    let chestTreasure = null;
     if (!final) {
-      const reach = reachable(start, ground, obj, npcs.filter((n) => n.kind === "event" || n.kind === "filou"), false);
+      const reach = reachable(start, ground, obj, npcs.filter((n) => n.kind !== "enc" && n.kind !== "giver"), false);
       const cands = [];
       reach.forEach((k) => { const x = k % W, y = Math.floor(k / W);
         if (!path.has(k) && !obj[y][x] && !isBarrierRow(y) && y < H - 2 && !npcs.some((n) => n.x === x && n.y === y)) cands.push([x, y]); });
-      if (cands.length) { const [x, y] = pick(cands); obj[y][x] = "chest_closed"; }
+      if (cands.length) {
+        const [x, y] = pick(cands); obj[y][x] = "chest_closed";
+        // Un trésor du royaume, pas encore dans l'album, se cache parfois dedans
+        const owned = run.p.treasures || {};
+        const tr = ((STORY.treasures || {})[biome] || []).filter((t) => !owned[t.id] && Gfx.get("tr_" + t.id));
+        if (tr.length && Math.random() < 0.65) chestTreasure = pick(tr);
+      }
     }
     // Le château a son tapis bien droit
-    return { biome, W, H, ground, obj, npcs, portals, hero: { x: start.x, y: start.y, fx: start.x, fy: start.y, dir: "up", frame: 0, moving: null, path: [] }, trail: [], cam: { x: 0, y: 0 }, fx: [], forkSaid: false, isBarrierRow,
+    return { biome, W, H, ground, obj, npcs, portals, landmark, chestTreasure, hero: { x: start.x, y: start.y, fx: start.x, fy: start.y, dir: "up", frame: 0, moving: null, path: [] }, trail: [], cam: { x: 0, y: 0 }, fx: [], forkSaid: false, isBarrierRow,
       steps: 0, wanderAt: final ? [] : [6 + rnd(8)].concat(Math.random() < 0.6 ? [22 + rnd(12)] : []), ambientAt: 14 + rnd(10), critters: [] };
   }
 
@@ -414,7 +464,7 @@
   function blocked(x, y, npcsAsPassable) {
     if (x < 0 || x >= W || y < 0 || y >= Z.H) return true;
     const g = Z.ground[y][x];
-    if (g === "water1" || g === "water2") return true;
+    if (isLiquid(g)) return true;
     const o = Z.obj[y][x];
     if (o && !SOFT.has(o)) return true;
     if (!npcsAsPassable && Z.npcs.some((n) => n.x === x && n.y === y)) return true;
@@ -558,6 +608,7 @@
       Sound.sfx("chest");
       sparkle(h.x, h.y, 10);
       UI.toast(`Un coffre ! +${n} étoiles`);
+      if (Z.chestTreasure) { const t = Z.chestTreasure; Z.chestTreasure = null; h.path = []; foundTreasure(t, h.x, h.y).then(checkAdjacent); return; }
     }
     const portal = Z.portals.find((p) => p.x === h.x && p.y === h.y);
     if (portal) { h.path = []; goPortal(portal); return; }
@@ -610,6 +661,35 @@
     if (n.kind === "enc") return doEncounter(n);
     if (n.kind === "finale") return doFinale(n);
     if (n.kind === "filou") return doFilou(n);
+    if (n.kind === "scene") return doScene(n);
+  }
+
+  // Scène de la quête : un choix sans calcul avec un personnage de l'histoire
+  async function doScene(n) {
+    n.active = false;
+    const sc = n.scene;
+    const sp = speaker(n, sc.name);
+    const i = await choose(sp, fill(sc.text, vars()), sc.options.map((o) => o.label));
+    const o = sc.options[i];
+    await say(sp, fill(o.reply, vars()) + effectNote(o.effect));
+    applyEffect(o.effect, n.x, n.y);
+    run.choices.push("scene" + n.sceneIdx + ":" + i);
+  }
+
+  // Trésor trouvé dans un coffre
+  async function foundTreasure(t, x, y) {
+    const p = run.p;
+    p.treasures = p.treasures && typeof p.treasures === "object" ? p.treasures : {};
+    p.treasures[t.id] = Date.now();
+    run.treasures.push(t);
+    Store.save();
+    Sound.sfx("treasure");
+    sparkle(x, y, 16);
+    Z.fx.push({ kind: "show", sprite: "tr_" + t.id, x, y: y - 1, t: 0, life: 99999 });
+    const fx = Z.fx[Z.fx.length - 1];
+    const lines = STORY.treasureFound && STORY.treasureFound.length ? STORY.treasureFound : ["Un trésor : {name} !"];
+    await say({ sprite: "tr_" + t.id, name: t.name }, fill(pick(lines), { name: esc(t.name) }) + (t.desc ? " " + esc(t.desc) : ""));
+    fx.life = 0;
   }
 
   async function doFilou(n) {
@@ -779,11 +859,11 @@
     const h = Z.hero;
     const opts = [[n.x + 1, n.y], [n.x - 1, n.y], [n.x, n.y - 1], [n.x, n.y + 1]].filter(([x, y]) =>
       x >= 0 && x < W && y > 0 && y < Z.H - 1 && !(x === h.x && y === h.y) &&
-      !Z.npcs.some((m) => m !== n && m.x === x && m.y === y) && Z.obj[y][x] !== "chest_closed" && Z.obj[y][x] !== "portal");
+      !Z.npcs.some((m) => m !== n && m.x === x && m.y === y) && Z.obj[y][x] !== "chest_closed" && Z.obj[y][x] !== "portal" && Z.obj[y][x] !== "sign" && !isLm(Z.obj[y][x]));
     // Le personnage ne doit jamais bloquer le chemin vers les autres, les portails ou le coffre
     const keepsWayOpen = ([x, y]) => {
       const ox = n.x, oy = n.y, oo = Z.obj[y][x], og = Z.ground[y][x];
-      n.x = x; n.y = y; Z.obj[y][x] = null; if (og.startsWith("water")) Z.ground[y][x] = "bridge";
+      n.x = x; n.y = y; Z.obj[y][x] = null; if (isLiquid(og)) Z.ground[y][x] = bridgeOf(BIOMES[Z.biome]);
       const r = reachable({ x: h.x, y: h.y }, Z.ground, Z.obj, Z.npcs, false);
       const ok = Z.npcs.every((m) => !m.active || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r.has((m.y + dy) * W + m.x + dx))) &&
         Z.portals.every((p) => r.has(p.y * W + p.x)) &&
@@ -797,7 +877,7 @@
     const pool = side.length ? side : good;
     const free = pool.filter(([x, y]) => !Z.obj[y][x] || SOFT.has(Z.obj[y][x]));
     const [x, y] = free.length ? pick(free) : pick(pool);
-    if (Z.ground[y][x].startsWith("water")) Z.ground[y][x] = "bridge";
+    if (isLiquid(Z.ground[y][x])) Z.ground[y][x] = bridgeOf(BIOMES[Z.biome]);
     Z.obj[y][x] = null;
     n.x = x; n.y = y;
     Sound.sfx("whoosh");
@@ -902,6 +982,7 @@
         <h3>${isNew ? "Nouvelle fin découverte !" : "Ta fin"} · ${esc(run.ending.label)}</h3>
         <p class="muted" style="font-size:15px">Fins de cette histoire découvertes : ${found} / ${total}. Rejoue pour découvrir les autres !</p>
         ${run.filouMet ? `<p class="row" style="gap:8px;flex-wrap:nowrap"><img class="px" src="${Gfx.url("npc_farfadet", 2)}" style="width:40px;height:40px">${run.filouFriend ? "Filou le farfadet est devenu ton ami !" : "Filou le farfadet t'a bien fait rire… et il reviendra !"}</p>` : ""}
+        ${run.treasures.length ? `<p class="row" style="gap:8px;flex-wrap:wrap">${run.treasures.map((t) => `<img class="px" src="${Gfx.url("tr_" + t.id, 2)}" style="width:40px;height:40px">`).join("")}${run.treasures.length > 1 ? "Nouveaux trésors" : "Nouveau trésor"} : ${esc(run.treasures.map((t) => t.name).join(", "))}</p>` : ""}
         ${run.bonusGood ? `<p class="muted" style="font-size:15px">Défis bonus réussis : ${run.bonusGood}</p>` : ""}
         ${run.companions.length ? `<div class="row">${run.companions.map((c) => `<span class="badge"><img class="px" src="${Gfx.url("npc_" + c.npc, 2)}">${esc(c.name)}</span>`).join("")}</div>` : ""}
       </div>
@@ -919,7 +1000,7 @@
     const x0 = Math.floor(cam.x) - 1, y0 = Math.floor(cam.y) - 1;
     const x1 = Math.ceil(cam.x + viewW) + 1, y1 = Math.ceil(cam.y + viewH) + 1;
     const B = BIOMES[Z.biome];
-    const water = Math.floor(t / 500) % 2 ? "water2" : "water1";
+    const anim = Math.floor(t / 500) % 2 ? "2" : "1";
     const sx = (x) => Math.round((x - cam.x) * s), sy = (y) => Math.round((y - cam.y) * s);
     const blit = (img, x, y, dy) => { if (img) ctx.drawImage(img, sx(x), sy(y) + (dy || 0) * scale, s, s); };
     // Sol
@@ -927,7 +1008,7 @@
       let g;
       if (y >= 0 && y < Z.H && x >= 0 && x < W) g = Z.ground[y][x];
       else g = B.ground[hash(x, y) % B.ground.length];
-      if (g === "water1") g = water;
+      if (g === "water1" || g === "lava1") g = g.slice(0, -1) + anim;
       blit(Gfx.get(g), x, y);
     }
     // Objets et personnages, rangée par rangée
@@ -959,7 +1040,11 @@
         if (y >= 0 && y < Z.H && x >= 0 && x < W) o = Z.obj[y][x];
         else if (Z.biome === "chateau") { o = hash(x, y) % 4 === 0 ? "pillar" : null; }
         else { const hv = hash(x, y); o = hv % 3 === 0 ? null : Array.isArray(B.barrier) ? B.barrier[hv % B.barrier.length] : B.deco[hv % B.deco.length]; }
-        if (o) {
+        if (o === LM_PART) o = null;
+        if (o && o.startsWith("lm_")) {
+          const img = Gfx.get(o);
+          if (img) ctx.drawImage(img, sx(x), sy(y - 1), 2 * s, 2 * s);
+        } else if (o) {
           if (o === "portal") { blit(Gfx.get(o), x, y, Math.sin(t / 250) > 0 ? -1 : 0); }
           else blit(Gfx.get(o), x, y);
         }

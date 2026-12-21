@@ -177,6 +177,22 @@
     village: { root: 55, mel: 67, scale: MAJOR, penta: PENTA_MAJ, bpm: 112, beats: 4, swing: 0.54,
       prog: [0, 3, 0, 4, 0, 5, 3, 4], style: 'folk', cutoff: 2300, wave: 'sawtooth', bell: 0.04, melGain: 0.5,
       pad: 0.03, bass: 0.14, bass2: true, shaker: 0.5, restProb: 0.06, restBar: 0.06, range: 9, ring: 0.6, seed: 139 },
+    // cirque des étoiles : valse légère, do majeur, boîte à musique + petit orgue de barbarie doux
+    cirque: { root: 60, mel: 72, scale: MAJOR, penta: PENTA_MAJ, bpm: 132, beats: 3, swing: 0.52,
+      prog: [0, 3, 0, 4, 0, 5, 3, 4], style: 'carousel', cutoff: 3400, wave: 'triangle', bell: 0.2, organ: 0.16,
+      pad: 0.025, bass: 0.15, comp: 0.065, restProb: 0.06, restBar: 0.07, range: 10, ring: 0.7, seed: 149 },
+    // récif de corail : lent, liquide, ré majeur / si mineur, vibrato ondulant, bulles aiguës
+    recif: { root: 62, mel: 74, scale: MAJOR, penta: PENTA_MAJ, bpm: 58, beats: 4,
+      prog: [0, 5, 3, 4, 0, 5, 1, 4], style: 'reef', cutoff: 3600, wave: 'sine', bell: 0.1, wobble: 22,
+      pad: 0.07, bass: 0.13, bubbles: 0.2, restProb: 0.18, restBar: 0.22, range: 9, ring: 1.4, seed: 163 },
+    // vallée des dragons : chaud, majestueux mais doux, ré dorien, bourdons graves
+    dragons: { root: 62, mel: 62, scale: DORIAN, penta: PENTA_MIN, bpm: 70, beats: 4,
+      prog: [0, 0, 3, 0, 6, 3, 4, 0], style: 'majestic', cutoff: 2400, wave: 'triangle', bell: 0.1,
+      pad: 0.05, bass: 0.17, drone: 0.05, restProb: 0.12, restBar: 0.15, range: 9, ring: 1.3, seed: 173 },
+    // bibliothèque enchantée : la mineur / do majeur, pizzicati et célesta, "détective" calme
+    bibliotheque: { root: 57, mel: 69, scale: AEOLIAN, penta: PENTA_MIN, bpm: 84, beats: 4,
+      prog: [0, 2, 0, 2, 5, 2, 3, 2], style: 'detective', cutoff: 3600, wave: 'triangle', bell: 0.12,
+      pad: 0.03, bass: 0.1, pizz: 0.14, sparkle: 0.14, restProb: 0.12, restBar: 0.14, range: 9, ring: 0.45, seed: 181 },
     finale: { root: 60, mel: 72, scale: MAJOR, penta: PENTA_MAJ, bpm: 92, beats: 4,
       prog: [0, 4, 5, 3, 0, 3, 4, 0], style: 'joyful', cutoff: 5000, wave: 'triangle', bell: 0.25,
       pad: 0.04, bass: 0.15, bass2: true, shaker: 0.7, restProb: 0.05, restBar: 0.04, range: 10, ring: 0.8, seed: 101 }
@@ -195,7 +211,11 @@
     stately: ['x...x.', 'x.x.x.', 'x.....', 'x..xx.', 'x...xx'],
     sway: ['x..x..', 'x.xx..', 'x..xx.', 'x.xx.x', 'x....x', 'x..x.x'],
     dream: ['x.......', 'x...x...', '..x.....', 'x.....x.', '....x...', 'x..x....'],
-    folk: ['x.xxx.x.', 'xx.x.x.x', 'x.xx.x.x', 'x.x.xxx.', 'x..xx.x.']
+    folk: ['x.xxx.x.', 'xx.x.x.x', 'x.xx.x.x', 'x.x.xxx.', 'x..xx.x.'],
+    carousel: ['x.x.xx', 'x...x.', 'xx.x.x', 'x.x...', 'x.xxx.', 'x...xx'],
+    reef: ['x.......', 'x...x...', '..x...x.', 'x.....x.', '....x...', 'x..x....'],
+    majestic: ['x...x...', 'x.....x.', 'x.x.x...', 'x...x.x.', 'x.......', '..x.x...'],
+    detective: ['x.x...x.', 'x..x..x.', '..x.x.x.', 'x.x.xx..', 'x...x.x.', '.xx.x...']
   };
   var CADENCES = {
     lullaby: ['x...x...', 'x.......', 'x.x.x...'],
@@ -209,7 +229,11 @@
     stately: ['x.....', 'x...x.'],
     sway: ['x.....', 'x..x..'],
     dream: ['x.......', '........'],
-    folk: ['x.x.x...', 'x.......', 'x...x...']
+    folk: ['x.x.x...', 'x.......', 'x...x...'],
+    carousel: ['x.....', 'x...x.'],
+    reef: ['x.......', '........'],
+    majestic: ['x.......', 'x...x...'],
+    detective: ['x.......', 'x...x...', 'x.x.....']
   };
 
   function degSemi(scale, i) {
@@ -236,8 +260,30 @@
     g1.gain.setValueAtTime(0, t);
     g1.gain.linearRampToValueAtTime(vel, t + 0.005);
     g1.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    if (m.wobble && o1.detune) {
+      // vibrato "liquide" : la hauteur ondule lentement
+      var wb = m.wobble, wt = t, wn = 0;
+      o1.detune.setValueAtTime(0, t);
+      while (wt < t + decay && wn < 8) {
+        wt += 0.22; wn++;
+        o1.detune.linearRampToValueAtTime((wn % 2 ? 1 : -1) * wb, wt);
+      }
+    }
     o1.connect(g1); g1.connect(p.vib);
     var list = [o1, g1];
+    if (m.organ > 0 && f < 1500) {
+      // timbre "calliope" doux : octave carrée filtrée, attaque lente
+      var o3 = ctx.createOscillator(), g3 = ctx.createGain(), lp3 = ctx.createBiquadFilter();
+      o3.type = 'square'; o3.frequency.setValueAtTime(f * 2, t);
+      lp3.type = 'lowpass'; lp3.frequency.value = 1500;
+      var od = Math.min(decay, 0.9);
+      g3.gain.setValueAtTime(0, t);
+      g3.gain.linearRampToValueAtTime(vel * m.organ, t + 0.02);
+      g3.gain.exponentialRampToValueAtTime(0.0001, t + od);
+      o3.connect(g3); g3.connect(lp3); lp3.connect(p.vib);
+      o3.start(t); o3.stop(t + od + 0.02);
+      list.push(o3, g3, lp3);
+    }
     if (m.bell > 0 && f < 3000) {
       var o2 = ctx.createOscillator(), g2 = ctx.createGain();
       o2.type = 'sine';
@@ -457,6 +503,10 @@
     while (bm < 36) bm += 12;
     bass(p, t, bm, m.bass2 ? barLen * 0.5 : barLen, m.bass);
     p.bassMidi = bm;
+    if (m.drone && p.bar % 2 === 0) {
+      // bourdon grave (tonique + quinte) sur deux mesures
+      pad(p, t, [m.root - 24, m.root - 17], barLen * 2, m.drone);
+    }
   }
 
   function accomp(p, t, s) {
@@ -487,6 +537,17 @@
           pluck(p, t + i * 0.018, mi, m.uke, 0.32);
         }
       }
+    }
+    if (m.bubbles && rng() < m.bubbles) {
+      // petites bulles aiguës
+      var bn = m.mel + 12 + degSemi(m.scale, pick(rng, m.penta));
+      pluck(p, t, bn, 0.06 + rng() * 0.03, 0.28);
+      if (rng() < 0.35) pluck(p, t + 0.09, bn + 2, 0.045, 0.22);
+    }
+    if (m.pizz && (s % 2 === 0) && rng() < 0.8) {
+      // pizzicato : notes d'accord courtes, façon "pas de velours"
+      var pz = m.mel - 12 + degSemi(m.scale, p.chord[(s / 2) % 3]);
+      pluck(p, t, pz, m.pizz * (s === 0 ? 1.15 : 0.85), 0.2);
     }
     if (m.style === 'arp') {
       // arpège ondulant comme l'eau
@@ -722,6 +783,29 @@
       tone({ t: t + 0.14, f: mtof(84), f2: mtof(88), v: 0.1, a: 0.01, d: 0.1, glide: 0.08, type: 'triangle', lp: 3000 });
       tone({ t: t + 0.28, f: mtof(91), f2: mtof(83), v: 0.11, a: 0.01, d: 0.2, glide: 0.18, type: 'triangle', lp: 3000, vib: 40 });
       tone({ t: t + 0.28, f: mtof(103), v: 0.025, a: 0.005, d: 0.12, type: 'sine' });
+    },
+    treasure: function (t) {
+      // découverte d'un trésor (~1.2 s) : lueur qui monte, arpège de cloches, accord brillant tenu
+      noise({ t: t, f: 800, f2: 5000, v: 0.05, a: 0.3, d: 0.25, q: 3, fT: 0.4 });
+      tone({ t: t, f: mtof(55), f2: mtof(67), v: 0.05, a: 0.1, d: 0.4, type: 'triangle', lp: 1000 });
+      var seq = [67, 72, 76, 79, 84, 88];
+      for (var i = 0; i < seq.length; i++) {
+        chime(t + 0.1 + i * 0.09, seq[i] + 12, 0.1, 0.45);
+        if (i % 2) tone({ t: t + 0.1 + i * 0.09, f: mtof(seq[i] + 24.08), v: 0.025, a: 0.002, d: 0.2 });
+      }
+      var e = t + 0.7;
+      var ch = [72, 79, 84, 88];
+      for (var k = 0; k < ch.length; k++) {
+        tone({ t: e + k * 0.015, f: mtof(ch[k]), v: 0.07, a: 0.03, d: 0.5, hold: 0.1, type: 'sine', vib: 10 });
+        tone({ t: e + k * 0.015, f: mtof(ch[k] + 12), v: 0.03, a: 0.02, d: 0.4, type: 'triangle' });
+      }
+      chime(e, 96, 0.08, 0.7);
+      glitter(e + 0.05, 9, 0.05);
+    },
+    page: function (t) {
+      // page tournée : froissement de papier doux (~0.25 s)
+      noise({ t: t, f: 2500, f2: 5500, v: 0.05, a: 0.04, d: 0.13, q: 0.8, fT: 0.12, ftype: 'bandpass' });
+      noise({ t: t + 0.1, f: 4500, f2: 2200, v: 0.03, a: 0.02, d: 0.1, q: 0.7, fT: 0.1, ftype: 'highpass' });
     },
     tick: function (t) {
       var hi = (lastSfx._tock = !lastSfx._tock);

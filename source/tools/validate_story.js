@@ -5,11 +5,29 @@ require("../src/js/story_content.js");
 const S = window.STORY; const err = []; const warn = [];
 
 const NPC = ("licorne princesse reine fee troll marchand hibou danseuse renard lapin chaton dragonnet grenouille cygne lutin boulanger " +
-  "sirene tortue poulpe crabe pegase etoile nuage oiseau musicien chevalier prince magicienne mamie ourson herisson ecureuil papillon abeille farfadet").split(" ");
+  "sirene tortue poulpe crabe pegase etoile nuage oiseau musicien chevalier prince magicienne mamie ourson herisson ecureuil papillon abeille farfadet " +
+  // v4 : nouveaux personnages (spec/v4.md)
+  "acrobate jongleuse otarie elephanteau presentateur dauphin hippocampe meduse poisson baleine dragonne salamandre phenix bibliothecaire livre " +
+  "souris inspectrice jardinier pirate panda").split(" ");
 const ENC_NPC = NPC.filter((n) => n !== "farfadet"); // le farfadet est réservé au personnage récurrent
-const KINGDOMS = ["prairie", "foret", "lac", "montagne", "bonbons", "jardins", "plage", "nuages", "village"];
+const OLD_KINGDOMS = ["prairie", "foret", "lac", "montagne", "bonbons", "jardins", "plage", "nuages", "village"];
+const NEW_KINGDOMS = ["cirque", "recif", "dragons", "bibliotheque"];
+const KINGDOMS = OLD_KINGDOMS.concat(NEW_KINGDOMS);
 const BIO = KINGDOMS.concat(["chateau"]);
-const OBJ_SPRITES = "star gem heart chest_closed butterfly1 firefly1 bubble1 leaf1 note1 snow1 shell starfish flowers mushroom crystal lantern harp rainbow_arch cloud_puff".split(" ");
+const OBJ_SPRITES = ("star gem heart chest_closed butterfly1 firefly1 bubble1 leaf1 note1 snow1 shell starfish flowers mushroom crystal lantern harp rainbow_arch cloud_puff " +
+  // v4 : nouveaux objets (spec/v4.md)
+  "tent_small balloon popcorn ball_big podium seaweed anemone giant_shell sunken_column pearl_clam rock_reef dragon_egg gem_cluster volcano_rock nest " +
+  "ember_flower bookshelf book_pile candle globe reading_chair scroll desk").split(" ");
+// Trésors à collectionner (spec/v4.md) : ids exacts, 3 par royaume.
+const TREASURES = {
+  prairie: ["trefle", "coccinelle_or", "couronne_fleurs"], foret: ["gland_or", "lanterne_luciole", "champignon_cristal"],
+  lac: ["plume_cygne", "perle_lac", "nenuphar_or"], montagne: ["flocon_eternel", "cristal_coeur", "edelweiss"],
+  bonbons: ["sucette_arcenciel", "macaron_magique", "bonbon_etoile"], jardins: ["rose_eternelle", "cle_jardin", "eventail"],
+  plage: ["conque_chantante", "perle_rose", "bouteille_message"], nuages: ["plume_pegase", "goutte_arcenciel", "harpe_mini"],
+  village: ["grelot", "violon_mini", "chausson_danse"], cirque: ["billet_or", "balle_jongle", "chapeau_magicien"],
+  recif: ["hippocampe_or", "corail_rose", "coffre_pirate"], dragons: ["oeuf_dragon", "ecaille_or", "pierre_feu"],
+  bibliotheque: ["livre_secret", "plume_encre", "loupe"]
+};
 const WANDER_SPRITES = new Set(OBJ_SPRITES.concat(NPC.map((n) => "npc_" + n)));
 
 const set = (...k) => new Set(k);
@@ -20,6 +38,7 @@ const PH_HELLO = set("hero", "name");
 const PH_ASK = set("hero", "name", "a", "b");
 const PH_RESULT = set("hero", "name", "a", "b", "r", "item_one", "item_many", "total", "count");
 const PH_EVENT = set("hero", "item_one", "item_many", "total", "count");
+const PH_SCENE = set("hero", "item_many", "total", "count");
 
 function chk(s, where, allowed) {
   if (typeof s !== "string" || !s.trim()) return err.push("chaîne vide ou absente : " + where);
@@ -39,7 +58,9 @@ function arr(x, where, al, min, max) {
 }
 // Mot entier, insensible à la casse et compatible avec les accents.
 const hasWord = (s, w) => new RegExp(`(^|[^a-zà-ÿœ])${w}([^a-zà-ÿœ]|$)`, "i").test(s);
-const KINGDOM_WORDS = ["prairie", "forêt", "lac", "montagne", "montagnes", "bonbons", "jardins", "jardin", "plage", "nuages", "village", "royaume des"];
+const KINGDOM_WORDS = ["prairie", "forêt", "lac", "montagne", "montagnes", "bonbons", "jardins", "jardin", "plage", "nuages", "village", "royaume des",
+  "cirque", "récif", "vallée", "volcan", "bibliothèque", "sous la mer"];
+const noKingdom = (s, where) => KINGDOM_WORDS.forEach((w) => { if (typeof s === "string" && hasWord(s, w)) err.push(`${where} cite un royaume (« ${w} »)`); });
 
 function effectOk(f, where) {
   if (!f || !["stars", "retry", "none"].includes(f.type)) return err.push("effet inconnu : " + where);
@@ -71,6 +92,7 @@ function biomesOk(list, where, allowStar, counter) {
   });
 }
 const zero = () => Object.fromEntries(KINGDOMS.map((k) => [k, 0]));
+const minFor = (b, oldMin, newMin) => (NEW_KINGDOMS.includes(b) ? newMin : oldMin);
 const ids = new Set();
 const uid = (id, where) => { if (typeof id !== "string" || !id) return err.push("id absent : " + where); if (ids.has(id)) err.push("id en double : " + id); ids.add(id); };
 
@@ -84,7 +106,8 @@ BIO.forEach((b) => {
 Object.keys(S.biomes).forEach((b) => { if (!BIO.includes(b)) err.push("biome en trop : " + b); });
 
 // ——— Quêtes ———
-if (S.quests.length !== 9) err.push("quêtes : " + S.quests.length + " (9 attendues)");
+if (S.quests.length < 21) err.push("quêtes : " + S.quests.length + " (21 attendues au moins)");
+let sceneCount = 0;
 const givers = new Set();
 S.quests.forEach((q) => {
   uid(q.id, "quest");
@@ -95,7 +118,23 @@ S.quests.forEach((q) => {
   if (!q.item || !["gem", "star", "heart"].includes(q.item.sprite)) err.push("sprite d’objet : " + q.id);
   chk(q.item.one, q.id + ".item.one", set()); chk(q.item.many, q.id + ".item.many", set());
   arr(q.chapters, q.id + ".chapters", PH_QUEST, 6, 6);
-  (q.chapters || []).forEach((c, i) => KINGDOM_WORDS.forEach((w) => { if (hasWord(c, w)) err.push(`chapitre ${q.id}[${i}] cite un royaume (« ${w} »)`); }));
+  (q.chapters || []).forEach((c, i) => noKingdom(c, `chapitre ${q.id}[${i}]`));
+  // Scènes : 5 moments interactifs, un par zone après la première (les dernières peuvent être sautées).
+  if (!Array.isArray(q.scenes) || q.scenes.length !== 5) err.push("scènes : 5 attendues pour " + q.id);
+  const sceneNames = {};
+  (q.scenes || []).forEach((sc, i) => {
+    const w = `${q.id}.scenes[${i}]`; sceneCount++;
+    if (!ENC_NPC.includes(sc.npc)) err.push("npc de scène inconnu ou réservé : " + w);
+    chk(sc.name, w + ".name", set()); sceneNames[sc.name] = (sceneNames[sc.name] || 0) + 1;
+    chk(sc.text, w + ".text", PH_SCENE); noKingdom(sc.text, w);
+    const sentences = (sc.text || "").replace(/«[^»]*»/g, "X").split(/[.!?]+(?=\s|$)/).filter((x) => x.trim()).length;
+    if (sentences > 3) warn.push(`${w} : ${sentences} phrases (1–3 conseillées)`);
+    if (/\{count\}\s*\{item_/.test(sc.text || "")) err.push(`${w} : {count} devant un nom (accord incertain)`);
+    if (/\{[ab]\}|combien/i.test(sc.text || "")) err.push(`${w} : une scène ne pose pas de calcul`);
+    options2(sc.options, w);
+    (sc.options || []).forEach((o, j) => noKingdom(o.reply, `${w}.options[${j}]`));
+  });
+  if (q.scenes && !Object.values(sceneNames).some((n) => n >= 2)) err.push("scènes sans personnage récurrent : " + q.id);
   (q.chapters || []).forEach((c, i) => { if (/\{count\}\s*\{item_/.test(c)) err.push(`chapitre ${q.id}[${i}] : {count} devant un nom (accord incertain)`); });
   arr(q.finaleIntro, q.id + ".finaleIntro", PH_QUEST, 2, 3);
   chk(q.finaleChoice.ask, q.id + ".finaleChoice.ask", PH_QUEST);
@@ -105,7 +144,7 @@ S.quests.forEach((q) => {
 });
 
 // ——— Rencontres ———
-if (S.encounters.length < 75) err.push("rencontres : " + S.encounters.length + " (< 75)");
+if (S.encounters.length < 120) err.push("rencontres : " + S.encounters.length + " (< 120)");
 const encCov = zero(); let wild = 0, comp = 0; const compNpc = new Set();
 S.encounters.forEach((e) => {
   uid(e.id, "encounter");
@@ -130,12 +169,12 @@ S.encounters.forEach((e) => {
     ["offer", "accept", "refuse", "perk"].forEach((k) => chk(e.companion[k], `${e.id}.companion.${k}`, PH_HERO));
   } else if (e.companion !== null) err.push("companion doit valoir null : " + e.id);
 });
-KINGDOMS.forEach((b) => { if (encCov[b] < 8) err.push(`rencontres dans ${b} : ${encCov[b]} (< 8)`); });
+KINGDOMS.forEach((b) => { if (encCov[b] < minFor(b, 8, 10)) err.push(`rencontres dans ${b} : ${encCov[b]} (< ${minFor(b, 8, 10)})`); });
 if (wild > 8) err.push("trop de rencontres « * » : " + wild);
-if (comp < 12 || comp > 20) err.push("compagnons : " + comp + " (12–20 attendus)");
+if (comp < 12 || comp > 24) err.push("compagnons : " + comp + " (12–24 attendus)");
 
 // ——— Évènements ———
-if (S.events.length < 45) err.push("évènements : " + S.events.length + " (< 45)");
+if (S.events.length < 70) err.push("évènements : " + S.events.length + " (< 70)");
 const evCov = zero();
 S.events.forEach((e) => {
   uid(e.id, "event");
@@ -144,17 +183,18 @@ S.events.forEach((e) => {
   options2(e.options, e.id);
   biomesOk(e.biomes, e.id, true, evCov);
 });
-KINGDOMS.forEach((b) => { if (evCov[b] < 4) err.push(`évènements dans ${b} : ${evCov[b]} (< 4)`); });
+KINGDOMS.forEach((b) => { if (evCov[b] < minFor(b, 4, 5)) err.push(`évènements dans ${b} : ${evCov[b]} (< ${minFor(b, 4, 5)})`); });
 
 // ——— Farfadet ———
 const F = S.farfadet;
 if (!F) err.push("farfadet absent");
 else {
   chk(F.name, "farfadet.name", set()); if (F.npc !== "farfadet") err.push("farfadet.npc");
-  if (!Array.isArray(F.scenes) || F.scenes.length < 10) err.push("farfadet : au moins 10 scènes");
+  if (!Array.isArray(F.scenes) || F.scenes.length < 20) err.push("farfadet : au moins 20 scènes");
   (F.scenes || []).forEach((sc, i) => {
     const w = `farfadet.scenes[${i}]`;
     chk(sc.text, w + ".text", PH_HERO);
+    ["cirque", "récif", "vallée", "volcan", "bibliothèque", "sous la mer", "royaume des"].forEach((k) => { if (hasWord(sc.text, k)) err.push(`${w} cite un royaume (« ${k} »)`); });
     if (/encore moi|te revoilà|de nouveau là|re-bonjour/i.test(sc.text)) err.push("scène non autonome : " + w);
     options2(sc.options, w, (o, ow) => { if (typeof o.kind !== "boolean") err.push("kind booléen attendu : " + ow); });
     const kinds = (sc.options || []).map((o) => o.kind);
@@ -165,7 +205,7 @@ else {
 }
 
 // ——— Balades (wander) ———
-if (!Array.isArray(S.wander) || S.wander.length < 30) err.push("wander : au moins 30");
+if (!Array.isArray(S.wander) || S.wander.length < 70) err.push("wander : au moins 70");
 const wCov = zero(); let wStar = 0; const wKinds = { bonus: 0, gift: 0, choice: 0 };
 (S.wander || []).forEach((w) => {
   uid(w.id, "wander");
@@ -186,6 +226,26 @@ const wCov = zero(); let wStar = 0; const wKinds = { bonus: 0, gift: 0, choice: 
   } else options2(w.options, w.id);
 });
 KINGDOMS.forEach((b) => { if (wCov[b] + wStar < 3) err.push(`wander dans ${b} : ${wCov[b]} (+${wStar} partout)`); });
+NEW_KINGDOMS.forEach((b) => { if (wCov[b] < 5) err.push(`wander propres à ${b} : ${wCov[b]} (< 5)`); });
+
+// ——— Trésors ———
+const T = S.treasures || {}; let tCount = 0;
+if (!S.treasures) err.push("treasures absent");
+Object.keys(T).forEach((b) => { if (!TREASURES[b]) err.push("trésors : royaume inconnu " + b); });
+Object.entries(TREASURES).forEach(([b, idsT]) => {
+  const list = T[b];
+  if (!Array.isArray(list) || list.length !== 3) return err.push(`trésors de ${b} : 3 attendus`);
+  const got = list.map((t) => t.id);
+  if (got.slice().sort().join() !== idsT.slice().sort().join()) err.push(`trésors de ${b} : ids ${got.join(", ")} ≠ ${idsT.join(", ")}`);
+  list.forEach((t) => {
+    tCount++;
+    chk(t.name, `treasures.${b}.${t.id}.name`, set()); chk(t.desc, `treasures.${b}.${t.id}.desc`, set());
+    if (t.name && t.name.length > 32) warn.push("nom de trésor long : " + t.name);
+    if (t.desc && !/[.!]$/.test(t.desc)) err.push("description de trésor sans point final : " + t.id);
+  });
+});
+arr(S.treasureFound, "treasureFound", set("name", "hero"), 3);
+(S.treasureFound || []).forEach((l, i) => { if (!l.includes("{name}")) err.push("treasureFound sans {name} : " + i); });
 
 // ——— Divers ———
 arr(S.generic, "generic", PH_ASK, 5);
@@ -193,7 +253,7 @@ S.generic.forEach((g, i) => { if (!g.includes("{a}") || !g.includes("{b}")) err.
 arr(S.retry, "retry", set("hero", "name"), 3); arr(S.fork, "fork", PH_HERO, 3); arr(S.noRetryLeft, "noRetryLeft", PH_HERO, 2);
 arr(S.companionJoin, "companionJoin", set("comp"), 2); arr(S.start, "start", PH_HERO, 2);
 
-console.log({ quests: S.quests.length, encounters: S.encounters.length, wild, companions: comp, events: S.events.length,
+console.log({ quests: S.quests.length, scenes: sceneCount, treasures: tCount, encounters: S.encounters.length, wild, companions: comp, events: S.events.length,
   farfadetScenes: F && F.scenes.length, wander: S.wander.length, wanderKinds: wKinds, wanderEverywhere: wStar });
 console.log("rencontres par royaume", encCov);
 console.log("évènements par royaume", evCov);

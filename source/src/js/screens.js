@@ -120,7 +120,7 @@
         <button class="btn mint tile" data-act="help">${Gfx.img("ic_book", 52)}<span>Revoir les tables<br><small>Pour apprendre</small></span></button>
         <button class="btn blue tile" data-act="mastery">${Gfx.img("ic_map", 52)}<span>Ma carte<br><small>${mastered} / ${total} maîtrisées</small></span></button>
         <button class="btn tile" data-act="shop">${Gfx.img("ic_shop", 52)}<span>Boutique<br><small>Accessoires</small></span></button>
-        <button class="btn white tile" data-act="album">${Gfx.img("ic_heart", 52)}<span>Mes amis<br><small>${Object.keys(p.friends).length} rencontré${Object.keys(p.friends).length > 1 ? "s" : ""}</small></span></button>
+        <button class="btn white tile" data-act="album">${Gfx.img("ic_heart", 52)}<span>Mes amis<br><small>et mes trésors (${Object.keys(p.treasures || {}).length})</small></span></button>
         <button class="btn white tile" data-act="settings">${Gfx.img("ic_crown", 52)}<span>Mon héros<br><small>et sauvegarde</small></span></button>
       </div>
       ${!Store.hasLS ? `<div class="panel muted">Attention : la sauvegarde n'est pas disponible ici, la progression sera perdue en fermant la page.</div>` : ""}
@@ -374,6 +374,21 @@
     });
   };
 
+  // ---------- Album des trésors (3 par royaume, cachés dans les coffres) ----------
+  function treasureAlbum(p) {
+    if (!window.STORY || !STORY.treasures) return "";
+    const got = p.treasures || {};
+    const kingdoms = Object.keys(STORY.treasures).filter((b) => STORY.biomes[b]);
+    const all = kingdoms.reduce((a, b) => a.concat(STORY.treasures[b]), []);
+    const n = all.filter((t) => got[t.id]).length;
+    return `<div class="title" style="font-size:26px;margin-top:14px">Mes trésors</div>
+      <div class="panel muted" style="font-size:15px">Ouvre les coffres cachés dans chaque royaume du mode Histoire pour trouver ses 3 trésors. Trésors trouvés : <b>${n} / ${all.length}</b></div>
+      ${kingdoms.map((b) => `<div class="panel tr-kingdom"><h3>${esc(STORY.biomes[b].sign)}</h3><div class="tr-row">${STORY.treasures[b].map((t) => {
+        const ok = got[t.id];
+        return `<div class="tr-card${ok ? "" : " off"}"><img class="px" src="${Gfx.url("tr_" + t.id, 4)}" alt=""><b>${ok ? esc(t.name) : "???"}</b>${ok && t.desc ? `<small>${esc(t.desc)}</small>` : ""}</div>`;
+      }).join("")}</div></div>`).join("")}`;
+  }
+
   // ---------- Album des amis ----------
   S.album = function () {
     const p = Store.current();
@@ -390,6 +405,7 @@
         return `<div class="panel shop-item"><img class="px big" src="${Gfx.url("npc_" + e.npc, 5)}" style="${met ? "" : "filter:brightness(0) opacity(.35)"}"><b>${met ? esc(e.name) : "???"}</b>${met ? `<span class="muted">${met} aventure${met > 1 ? "s" : ""}</span>` : ""}</div>`;
       }).join("")}</div>
       <div class="panel row center"><span class="badge">${Gfx.img("ic_crown", 32)}Fins découvertes : ${endings} / ${totalEndings}</span></div>
+      ${treasureAlbum(p)}
     </div>`, { back: () => S.home(), toggleSound: UI.toggleSound });
   };
 

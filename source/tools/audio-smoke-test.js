@@ -76,8 +76,8 @@ function makeEnv(opts) {
 }
 
 (async () => {
-  const MOODS = ['menu', 'prairie', 'foret', 'lac', 'montagne', 'bonbons', 'jardins', 'chateau', 'finale', 'plage', 'nuages', 'village'];
-  const SFX = ['tap', 'step', 'correct', 'wrong', 'sparkle', 'chest', 'coin', 'dialog', 'levelup', 'fanfare', 'tick', 'whoosh', 'bonus', 'magic', 'giggle'];
+  const MOODS = ['menu', 'prairie', 'foret', 'lac', 'montagne', 'bonbons', 'jardins', 'chateau', 'finale', 'plage', 'nuages', 'village', 'cirque', 'recif', 'dragons', 'bibliotheque'];
+  const SFX = ['tap', 'step', 'correct', 'wrong', 'sparkle', 'chest', 'coin', 'dialog', 'levelup', 'fanfare', 'tick', 'whoosh', 'bonus', 'magic', 'giggle', 'treasure', 'page'];
 
   // 1. no AudioContext at all / ctor throws
   for (const o of [{ noAC: true }, { throwCtor: true }]) {

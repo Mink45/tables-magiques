@@ -15,6 +15,7 @@
       facts: {},         // répétition espacée par fait
       owned: ["aucun"],  // accessoires débloqués
       friends: {},       // compagnons rencontrés en Histoire : id -> nb d'aventures
+      treasures: {},     // trésors trouvés dans les coffres : id -> date
       stories: 0, storyBest: {}, endings: {},
       games: 0, answered: 0, correct: 0,
       lastSettings: null, lastStory: null,
@@ -29,7 +30,7 @@
     q.look = Object.assign({}, LOOK0, p.look && typeof p.look === "object" ? p.look : {});
     if (!Array.isArray(q.owned)) q.owned = ["aucun"];
     if (!q.owned.includes("aucun")) q.owned.unshift("aucun");
-    ["facts", "friends", "storyBest", "endings"].forEach((k) => { if (!q[k] || typeof q[k] !== "object" || Array.isArray(q[k])) q[k] = {}; });
+    ["facts", "friends", "storyBest", "endings", "treasures"].forEach((k) => { if (!q[k] || typeof q[k] !== "object" || Array.isArray(q[k])) q[k] = {}; });
     ["stars", "points", "stories", "games", "answered", "correct"].forEach((k) => { q[k] = Math.max(0, Number(q[k]) || 0); });
     if (!q.created) q.created = Date.now();
     if (!q.seen || typeof q.seen !== "object" || Array.isArray(q.seen)) q.seen = {};
