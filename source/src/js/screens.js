@@ -211,7 +211,8 @@
   S.classicPlay = function (st) {
     const p = Store.current();
     Sound.playMusic("jardins");
-    const total = st.count === "table" ? st.tables.length * 11 : st.count;
+    const total = st.count === "table" ? Engine.factCount(st.tables) : st.count;
+    if (st.order === "erreurs" && !Engine.hasWeak(p)) UI.toast("Pas encore de points faibles : on révise un peu de tout !", 3200);
     const tableMode = st.count === "table";
     const picker = Engine.makePicker(p, { tables: st.tables, order: st.order, count: st.count });
     let i = 0, primary = 0, answeredN = 0, good = 0, streak = 0, bestStreak = 0;
@@ -245,7 +246,7 @@
           else { streak = 0; errors.push(q); picker.again(q.a, q.b); qEl.classList.add("ko"); }
           if (streak && streak % 5 === 0) { Sound.sfx("sparkle"); UI.toast(`${streak} bonnes réponses d'affilée !`); }
           Store.save();
-          timeout = setTimeout(next, r.correct ? 850 : 2100);
+          timeout = setTimeout(next, r.correct ? 850 : 3400); // le temps de lire l'astuce
         },
       });
     }
@@ -264,7 +265,7 @@
     const pct = r.good / n;
     const stars = pct >= 0.9 ? 3 : pct >= 0.6 ? 2 : pct > 0 ? 1 : 0;
     Sound.sfx(stars >= 2 ? "fanfare" : "levelup");
-    const msg = pct >= 0.9 ? `Incroyable ${esc(p.name)}, tu es un champion des tables !` : pct >= 0.6 ? `Très bien ${esc(p.name)} ! Encore un peu d'entraînement et ce sera parfait.` : `Bravo d'avoir joué ${esc(p.name)} ! Chaque partie te rend plus fort(e).`;
+    const msg = pct >= 0.9 ? `Incroyable, ${esc(p.name)} ! Tu connais tes tables sur le bout des doigts !` : pct >= 0.6 ? `Très bien, ${esc(p.name)} ! Encore un peu d'entraînement et ce sera parfait.` : `Bravo d'avoir joué, ${esc(p.name)} ! Chaque partie te fait progresser.`;
     const uniq = [];
     r.errors.forEach((q) => { if (!uniq.some((u) => Engine.factKey(u.a, u.b) === Engine.factKey(q.a, q.b))) uniq.push(q); });
     UI.screen(`<div class="wrap">
@@ -291,7 +292,7 @@
     6: "6 × un nombre pair finit pareil : 6 × 4 = 24, 6 × 8 = 48.",
     7: "La plus coquine ! Retiens bien 7 × 7 = 49 et 7 × 8 = 56 (5, 6, 7, 8 !).",
     8: "C'est le double de × 4 : 8 × 6 = 24 + 24 = 48.",
-    9: "Les chiffres du résultat font toujours 9 : 9 × 7 = 63 et 6 + 3 = 9. Et le premier chiffre fait un de moins : 9 × 7 → 6…",
+    9: "De 9 × 1 à 9 × 10, les chiffres du résultat font 9 : 9 × 7 = 63 et 6 + 3 = 9. Et le premier chiffre fait un de moins : 9 × 7 → 6…",
     10: "On ajoute un 0 à la fin : 7 × 10 = 70.",
   };
   S.help = function (opt) {
@@ -451,7 +452,7 @@
       ${UI.topbar({ back: "back", title: "Importer" })}
       <div class="panel">
         <p>Choisis le fichier de sauvegarde, ou colle le code de sauvegarde ci-dessous.</p>
-        <input type="file" accept=".json,application/json,text/plain" class="file" style="font-size:16px">
+        <input type="file" accept=".json,application/json,text/plain" class="file" style="font-size:16px;min-height:48px;padding:10px 0;width:100%">
         <textarea class="code" placeholder="Coller le code ici" style="margin-top:10px"></textarea>
         <button class="btn pink block" data-act="go" style="margin-top:10px">Importer le code</button>
       </div></div>`, {

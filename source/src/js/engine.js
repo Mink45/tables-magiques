@@ -178,5 +178,38 @@
     return "Questions sur " + (list.length > 1 ? "les tables " : "la table ") + list.map((t) => "de " + t).join(", ").replace(/, ([^,]*)$/, " et $1");
   }
 
-  window.Engine = { toggleTable, tablesSummary, factKey, record, mastery, makePicker, choices, traps, getFact, shuffle, pick, rnd };
+  // Astuce de calcul pour retrouver un résultat (montrée après une erreur)
+  // hide : on donne la méthode sans le résultat (pour une seconde chance)
+  function tip(a, b, hide) {
+    const t = tipText(a, b, hide);
+    return hide ? t.replace(/\?\.$/, "?") : t;
+  }
+  function tipText(a, b, hide) {
+    const r = hide ? "?" : a * b;
+    const has = (n) => a === n || b === n;
+    const o = (n) => (a === n ? b : a); // l'autre nombre
+    if (has(0)) return hide ? "Avec 0, le résultat est toujours le même… lequel ?" : `Avec 0, le résultat est toujours 0 : ${a} × ${b} = 0.`;
+    if (has(1)) return hide ? "Multiplier par 1 ne change rien !" : `Multiplier par 1 ne change rien : ${a} × ${b} = ${r}.`;
+    if (has(10)) return hide ? `Avec 10, on ajoute un 0 à la fin de ${o(10)}.` : `Avec 10, on ajoute un 0 : ${o(10)} → ${r}.`;
+    if (has(2)) return `C'est le double : ${o(2)} + ${o(2)} = ${r}.`;
+    if (has(5)) { const y = o(5); return `× 5, c'est la moitié de × 10 : ${y} × 10 = ${y * 10}, et la moitié fait ${r}.`; }
+    if (has(9)) { const y = o(9); return `× 9, c'est × 10 moins une fois : ${y * 10} − ${y} = ${r}.`; }
+    if (has(3)) { const y = o(3); return `× 3, c'est le double plus une fois : ${2 * y} + ${y} = ${r}.`; }
+    if (has(4)) { const y = o(4); return `× 4, c'est le double du double : ${y} + ${y} = ${2 * y}, puis ${2 * y} + ${2 * y} = ${r}.`; }
+    if (has(6)) { const y = o(6); return `× 6, c'est × 5 plus une fois : ${5 * y} + ${y} = ${r}.`; }
+    if (has(8)) { const y = o(8); return `× 8, c'est le double de × 4 : ${y} × 4 = ${4 * y}, puis ${4 * y} + ${4 * y} = ${r}.`; }
+    return hide ? `${a} × ${b}, c'est ${a} × 5 = ${a * 5}, plus ${a} × ${b - 5}.` : `${a} × ${b} = ${a * b} : un calcul à retenir par cœur !`;
+  }
+  // Nombre de calculs différents dans des tables (7 × 8 et 8 × 7 comptent pour un)
+  function factCount(tables) {
+    const s = new Set();
+    tables.forEach((t) => { for (let b = 0; b <= 10; b++) s.add(factKey(t, b)); });
+    return s.size;
+  }
+  // Le profil a-t-il déjà des calculs ratés ?
+  function hasWeak(profile) {
+    return Object.values(profile.facts || {}).some((f) => f && f.ko > 0 && f.box < 4);
+  }
+
+  window.Engine = { tip, factCount, hasWeak, toggleTable, tablesSummary, factKey, record, mastery, makePicker, choices, traps, getFact, shuffle, pick, rnd };
 })();

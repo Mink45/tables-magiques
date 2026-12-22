@@ -199,7 +199,7 @@
     raf = requestAnimationFrame(loop);
   }
   function quitAsk() {
-    if (dlgOpen) return;
+    if (dlgOpen) { UI.toast("Termine d'abord ce que tu fais, puis touche la maison pour quitter.", 2600); return; }
     choose(null, "Veux-tu quitter l'aventure ? Tes étoiles gagnées sont gardées.", ["Continuer l'aventure", "Quitter"]).then((i) => {
       if (i === 1) { saveProgress(false); Screens.home(); }
     });
@@ -259,6 +259,14 @@
         await say(null, fill(pick(STORY.start), vars()));
         const g = Z.npcs.find((n) => n.kind === "giver");
         await talkGiver(g);
+        // Pour les premières aventures : rappeler comment se déplacer
+        if ((run.p.stories || 0) < 2 && Z && !root.querySelector(".hint-tap")) {
+          const hint = document.createElement("div");
+          hint.className = "hint-tap";
+          hint.textContent = "Touche le chemin pour avancer !";
+          root.appendChild(hint);
+          setTimeout(() => hint.remove(), 9000);
+        }
       } else if (final) {
         await say(null, fill(pick(STORY.biomes.chateau.arrive), vars()));
       } else {
@@ -506,6 +514,7 @@
   let lastTarget = null;
   function onPointer(e, isMove) {
     if (dlgOpen || !Z) return;
+    if (!isMove) root.querySelectorAll(".hint-tap").forEach((h) => h.remove());
     const r = canvas.getBoundingClientRect();
     const px = (e.clientX - r.left) * dpr, py = (e.clientY - r.top) * dpr;
     const tx = Math.floor(px / (scale * T) + Z.cam.x), ty = Math.floor(py / (scale * T) + Z.cam.y);
@@ -571,7 +580,7 @@
       tyc = bot - top >= 3 ? h.fy - (top + bot) / 2 : h.fy + 1.2 - bot;
     } else {
       const ty = h.fy + 0.5 - viewH / 2;
-      tyc = viewH >= Z.H ? (Z.H - viewH) / 2 : Math.max(-0.5, Math.min(Z.H + 0.5 - viewH, ty));
+      tyc = viewH >= Z.H ? (Z.H - viewH) / 2 : Math.max(-hudTiles() - 0.9, Math.min(Z.H + 0.5 - viewH, ty));
     }
     Z.cam.y += (tyc - Z.cam.y) * Math.min(1, dt / 140);
     Z.fx = Z.fx.filter((f) => (f.t += dt) < (f.life === undefined ? 600 : f.life));
@@ -591,10 +600,17 @@
     }
   }
   function clampCam(v, size, view) { return view >= size ? (size - view) / 2 : Math.max(0, Math.min(size - view, v)); }
+  // Hauteur du bandeau du haut, en tuiles : le haut de la zone (portes et panneaux) doit rester visible dessous
+  function hudTiles() {
+    const hud = root && root.querySelector(".hud");
+    if (!hud || !canvas) return 0.5;
+    const cr = canvas.getBoundingClientRect();
+    return Math.max(0.5, (hud.getBoundingClientRect().bottom - cr.top) * dpr / (scale * T));
+  }
   function snapCamera() {
     const h = Z.hero;
     Z.cam.x = clampCam(h.x + 0.5 - viewW / 2, W, viewW);
-    Z.cam.y = viewH >= Z.H ? (Z.H - viewH) / 2 : Math.max(-0.5, Math.min(Z.H + 0.5 - viewH, h.y + 0.5 - viewH / 2));
+    Z.cam.y = viewH >= Z.H ? (Z.H - viewH) / 2 : Math.max(-hudTiles() - 0.9, Math.min(Z.H + 0.5 - viewH, h.y + 0.5 - viewH / 2));
     run.companions.forEach((c, i) => { c.fx = h.x; c.fy = Math.min(Z.H - 1, h.y + 1 + i); });
   }
 
@@ -745,11 +761,13 @@
       if (i === 0) {
         Sound.sfx("bonus");
         let q = run.picker.next();
-        if (q.a < 2 || q.b < 2) q = { a: 2 + rnd(9), b: q.a < 2 && q.b < 2 ? 2 + rnd(9) : Math.max(q.a, q.b, 2) };
+        // un défi bonus évite ×0 et ×1, mais reste dans les tables choisies
+        const big = run.cfg.tables.filter((t) => t >= 2);
+        if ((q.a < 2 || q.b < 2) && big.length) { const t = big.includes(q.a) ? q.a : big.includes(q.b) ? q.b : pick(big); q = { a: t, b: 2 + rnd(9) }; }
         const res = await ask(sp, fill(w.bonus, vars({ a: q.a, b: q.b })), q);
         Engine.record(run.p, q.a, q.b, res.correct, res.ms - 6000);
         if (res.correct) { run.starsEarned += r; run.bonusGood++; Sound.sfx("coin"); sparkle(h.x, h.y, 12); await say(sp, `Bravo ! ${q.a} × ${q.b} = ${q.a * q.b}. Tu gagnes ${r} étoile${r > 1 ? "s" : ""} !`); }
-        else { run.picker.again(q.a, q.b); await say(sp, `Pas cette fois : ${q.a} × ${q.b} = ${q.a * q.b}. Ce n'était qu'un bonus, on continue !`); }
+        else { run.picker.again(q.a, q.b); await say(sp, `Pas cette fois : ${q.a} × ${q.b} = ${q.a * q.b}. Ce n'était qu'un bonus, on continue !<span class="tip">Astuce : ${Engine.tip(q.a, q.b)}</span>`); }
       } else await say(sp, "D'accord, on continue la route !");
     }
     showFx.life = 0;
@@ -787,15 +805,17 @@
     if (q.a >= 2 && q.b >= 2 && enc.ask.length) text = fill(pick(enc.ask), vars({ a: q.a, b: q.b, name: enc.name }));
     else text = fill(pick(STORY.generic), vars({ a: q.a, b: q.b, name: enc.name }));
     if (q.retry) text = fill(pick(STORY.retry), vars({ name: enc.name })) + " " + text;
-    let res = await ask(sp, text, q);
+    const canRetry = Z.retryLeft > 0 || run.charms > 0;
+    let res = await ask(sp, text, q, false, undefined, canRetry);
     let correct = res.correct;
     Engine.record(run.p, q.a, q.b, res.correct, res.ms - 6000); // on laisse le temps de lire l'histoire
     if (!correct) {
       // Seconde chance : compagnon ou charme
       const helper = Z.retryLeft > 0 ? run.companions[run.companions.length - Z.retryLeft] : null;
       if (helper || run.charms > 0) {
-        if (helper) { Z.retryLeft--; await say({ sprite: "npc_" + helper.npc, name: helper.name }, helper.perk); }
-        else { run.charms--; await say(null, "Ton charme scintille : tu peux réessayer !"); }
+        const hint = `<span class="tip">Astuce : ${Engine.tip(q.a, q.b, true)}</span>`;
+        if (helper) { Z.retryLeft--; await say({ sprite: "npc_" + helper.npc, name: helper.name }, helper.perk + hint); }
+        else { run.charms--; await say(null, "Ton charme scintille : tu peux réessayer !" + hint); }
         res = await ask(sp, text, q, true, res.value);
         correct = res.correct;
       }
@@ -826,7 +846,7 @@
       run.errors.push(q);
       run.picker.again(q.a, q.b);
       updateHud();
-      await say(sp, fill(pick(enc.bad), vars({ a: q.a, b: q.b, r: q.a * q.b, name: enc.name })));
+      await say(sp, fill(pick(enc.bad), vars({ a: q.a, b: q.b, r: q.a * q.b, name: enc.name })) + `<span class="tip">Astuce : ${Engine.tip(q.a, q.b)}</span>`);
     }
     Store.save();
     stepAside(n);
@@ -922,7 +942,7 @@
       }), 250);
     });
   }
-  function ask(sp, text, q, second, exclude) {
+  function ask(sp, text, q, second, exclude, canRetry) {
     return new Promise((res) => {
       Sound.sfx("dialog");
       const d = openDialog(head(sp, text) + `<div class="answer-zone qz"></div>`, "qa");
@@ -930,6 +950,9 @@
       const zone = d.querySelector(".qz");
       Quiz.mount(zone, {
         a: q.a, b: q.b, mode, n: second ? 3 : 4, timer: run.cfg.timer, showFeedback: false, exclude,
+        // le chrono attend que l'enfant ait eu le temps de lire la phrase
+        timerDelay: second ? 800 : Math.min(8000, 1200 + String(text).replace(/<[^>]*>/g, "").length * 55),
+        reveal: !canRetry,
         onDone: (r) => setTimeout(() => { closeDialog(); UI.onKey(onKey); res(r); }, r.correct ? 700 : 1100),
       });
     });
@@ -965,6 +988,7 @@
     const qd = run.quest;
     const total = qd.finaleChoice.options.length;
     const found = qd.finaleChoice.options.filter((o, i) => p.endings[qd.id + ":" + i]).length;
+    const cfgTables = run.cfg.tables;
     Z = null;
     UI.screen(`<div class="wrap">
       <div class="title">Fin de l'aventure !</div>
@@ -986,9 +1010,12 @@
         ${run.bonusGood ? `<p class="muted" style="font-size:15px">Défis bonus réussis : ${run.bonusGood}</p>` : ""}
         ${run.companions.length ? `<div class="row">${run.companions.map((c) => `<span class="badge"><img class="px" src="${Gfx.url("npc_" + c.npc, 2)}">${esc(c.name)}</span>`).join("")}</div>` : ""}
       </div>
-      ${uniq.length ? `<div class="panel"><h3>À retenir</h3><div class="row" style="margin-top:8px">${uniq.map((q) => `<span class="badge">${q.a} × ${q.b} = ${q.a * q.b}</span>`).join("")}</div></div>` : ""}
+      ${uniq.length ? `<div class="panel"><h3>À retenir</h3><div class="row" style="margin-top:8px">${uniq.map((q) => `<span class="badge">${q.a} × ${q.b} = ${q.a * q.b}</span>`).join("")}</div>
+        <button class="btn mint block" data-act="train" style="margin-top:10px">${Gfx.img("ic_trophy", 28)} M'entraîner sur ces calculs</button></div>` : ""}
       <div class="grid2"><button class="btn white big" data-act="home">${Gfx.img("ic_home", 28)} Accueil</button><button class="btn pink big" data-act="again">Nouvelle aventure</button></div>
-    </div>`, { home: () => Screens.home(), again: () => setup() });
+    </div>`, { home: () => Screens.home(), again: () => setup(),
+      // petite révision ciblée : les tables des calculs ratés, en privilégiant les points faibles
+      train: () => { const t = [...new Set(uniq.flatMap((q) => [q.a, q.b]).filter((x) => x >= 2))]; Screens.classicPlay({ tables: t.length ? t : cfgTables, order: "erreurs", answer: "4", timer: 0, count: Math.min(12, Math.max(6, uniq.length * 3)) }); } });
   }
 
   // ================= Dessin =================

@@ -2,7 +2,7 @@
 (function () {
   const OK = ["Bravo !", "Super !", "Génial !", "Parfait !", "Magnifique !", "Trop fort !", "Excellent !"];
 
-  // opts: { a, b, mode: 'libre'|'choix', n, timer (s), showFeedback (bool), onDone(res) }
+  // opts: { a, b, mode: 'libre'|'choix', n, timer (s), timerDelay (ms), showFeedback (bool), reveal (bool), tip (bool), onDone(res) }
   function mount(root, opts) {
     const ans = opts.a * opts.b;
     let typed = "";
@@ -47,9 +47,10 @@
     if (opts.timer) {
       const bar = root.querySelector(".timer i");
       const total = opts.timer * 1000;
+      const delay = opts.timerDelay || 0; // temps de lecture avant que le chrono parte
       let lastTick = 99;
       timerId = setInterval(() => {
-        const left = total - (performance.now() - t0);
+        const left = Math.min(total, total + delay - (performance.now() - t0));
         bar.style.width = Math.max(0, (left / total) * 100) + "%";
         if (left < 3000) {
           root.querySelector(".timer").classList.add("warn");
@@ -66,10 +67,11 @@
       clearInterval(timerId);
       const ms = performance.now() - t0;
       const correct = v === ans;
-      ansEl.textContent = ans;
+      const reveal = correct || opts.reveal !== false; // sans révéler : l'enfant pourra réessayer
+      if (reveal) ansEl.textContent = ans; else if (v !== null && v !== undefined) ansEl.textContent = v;
       if (list) {
         root.querySelectorAll("[data-v]").forEach((b) => {
-          if (Number(b.dataset.v) === ans) b.classList.add("good");
+          if (Number(b.dataset.v) === ans && reveal) b.classList.add("good");
           else if (b === btn) b.classList.add("bad");
           b.disabled = true;
         });
@@ -85,6 +87,7 @@
         if (opts.showFeedback !== false) {
           fb.className = "feedback ko";
           fb.textContent = v === null ? `Temps écoulé ! ${opts.a} × ${opts.b} = ${ans}` : `Oups ! ${opts.a} × ${opts.b} = ${ans}${v !== undefined ? ` (pas ${v})` : ""}`;
+          if (opts.tip !== false) { const t = document.createElement("div"); t.className = "tip"; t.textContent = "Astuce : " + Engine.tip(opts.a, opts.b); fb.appendChild(t); }
         }
       }
       UI.onKey(null);
